@@ -27,11 +27,12 @@ sys.path.insert(0, str(ROOT / "bot"))
 sys.path.insert(0, str(ROOT / "miniapp"))
 
 import core  # noqa: E402
-import miniapp  # noqa: E402
 import operations  # noqa: E402
 import release  # noqa: E402
 import shop_credit  # noqa: E402
 import worker_access  # noqa: E402
+
+import miniapp  # noqa: E402
 
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 ADMIN = 100

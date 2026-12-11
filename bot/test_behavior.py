@@ -8,8 +8,8 @@ import pathlib
 import tempfile
 import unittest
 
-import core
 import bot_v09
+import core
 from actions import SPEC
 
 CARD_NOTE = "Karta: ko‘rinadigan raqamlar bo‘yicha mos."

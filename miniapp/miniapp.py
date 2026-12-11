@@ -1,468 +1,990 @@
-import os, json, time, hmac, hashlib, sqlite3, re, logging
-from urllib.parse import parse_qsl, urlsplit
-from http.server import HTTPServer, ThreadingHTTPServer, BaseHTTPRequestHandler
-from threading import BoundedSemaphore
-from pathlib import Path
-from datetime import date
-from contextlib import closing
-import core as C
-import export_sales as E
-import customer_v2 as V
-import receipt_png as P
-import analytics as A
-import worker_access as WA
-import finance_admin as F
-import sales_admin as S
-import release as R
-import operations as O
-import shop_credit as SC
-from actions import run, SPEC
-TOKEN=os.environ.get('TELEGRAM_BOT_TOKEN','')
-ADMIN=int(os.environ.get('ADMIN_ID','0'))
-ROOT=Path(__file__).resolve().parent
-ORIGIN='https://app.mkhold.com'
+"""Telegram mini-app HTTP server. Reads the bot database and serves the static UI."""
 
-def verify(raw,token,now=None):
-    if not isinstance(raw,str) or not raw or len(raw)>16000: raise PermissionError('Telegram bot ichidan oching.')
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import sqlite3
+import time
+from contextlib import closing
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import BoundedSemaphore
+from urllib.parse import parse_qsl, urlsplit
+
+import core
+import customer_v2
+import export_sales
+import finance_admin
+import operations
+import receipt_png
+import release
+import sales_admin
+import shop_credit
+import worker_access
+from actions import SPEC, run
+
+TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+ADMIN = int(os.environ.get("ADMIN_ID", "0"))
+ROOT = Path(__file__).resolve().parent
+ORIGIN = "https://app.mkhold.com"
+
+
+def verify(raw, token, now=None):
+    if not isinstance(raw, str) or not raw or len(raw) > 16000:
+        raise PermissionError("Telegram bot ichidan oching.")
     try:
-        pairs=parse_qsl(raw,keep_blank_values=True,strict_parsing=True,max_num_fields=40)
-        d=dict(pairs)
-        if len(d)!=len(pairs):raise ValueError()
-        given=d.pop('hash'); key=hmac.digest(b'WebAppData',token.encode(),'sha256')
-        check='\n'.join(f'{k}={v}' for k,v in sorted(d.items()))
-        if not hmac.compare_digest(hmac.new(key,check.encode(),hashlib.sha256).hexdigest(),given):raise ValueError()
-        age=(time.time() if now is None else now)-int(d['auth_date'])
-        if not -60<=age<=3600:raise ValueError()
-        u=json.loads(d['user'])
-        if type(u['id']) is not int or u['id']<=0:raise ValueError()
+        pairs = parse_qsl(raw, keep_blank_values=True, strict_parsing=True, max_num_fields=40)
+        d = dict(pairs)
+        if len(d) != len(pairs):
+            raise ValueError()
+        given = d.pop("hash")
+        key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+        check = "\n".join(f"{k}={v}" for k, v in sorted(d.items()))
+        if not hmac.compare_digest(hmac.new(key, check.encode(), hashlib.sha256).hexdigest(), given):
+            raise ValueError()
+        age = (time.time() if now is None else now) - int(d["auth_date"])
+        if not -60 <= age <= 3600:
+            raise ValueError()
+        u = json.loads(d["user"])
+        if type(u["id"]) is not int or u["id"] <= 0:
+            raise ValueError()
         return u
-    except (ValueError,KeyError,TypeError):raise PermissionError('Kirish tasdiqlanmadi. Ilovani qayta oching.') from None
+    except (ValueError, KeyError, TypeError):
+        raise PermissionError("Kirish tasdiqlanmadi. Ilovani qayta oching.") from None
+
 
 def reversal_exists(c):
-    return c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pickup_reversals'").fetchone() is not None
+    return (
+        c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pickup_reversals'").fetchone() is not None
+    )
 
-def reversal_map(c,ids):
-    if not ids or not reversal_exists(c):return {}
-    return {r['pickup_id']:dict(r) for r in c.execute('SELECT * FROM pickup_reversals WHERE pickup_id IN ('+','.join('?' for _ in ids)+')',ids)}
 
-def annotate_pickups(c,events):
-    reversed_events=reversal_map(c,[e['id'] for e in events])
+def reversal_map(c, ids):
+    if not ids or not reversal_exists(c):
+        return {}
+    return {
+        r["pickup_id"]: dict(r)
+        for r in c.execute(
+            "SELECT * FROM pickup_reversals WHERE pickup_id IN (" + ",".join("?" for _ in ids) + ")", ids
+        )
+    }
+
+
+def annotate_pickups(c, events):
+    reversed_events = reversal_map(c, [e["id"] for e in events])
     for e in events:
-        r=reversed_events.get(e['id']);e['reversed']=bool(r)
-        e['reversal']=r
-        lot=C.one(c,'SELECT picked FROM lots WHERE id=?',(e['lot'],))
-        sold=c.execute('SELECT COALESCE(SUM(qty-returned),0) FROM allocations WHERE lot=?',(e['lot'],)).fetchone()[0]
-        e['can_undo']=not r and not sold and lot['picked']>=e['qty']
+        r = reversed_events.get(e["id"])
+        e["reversed"] = bool(r)
+        e["reversal"] = r
+        lot = core.one(c, "SELECT picked FROM lots WHERE id=?", (e["lot"],))
+        sold = c.execute("SELECT COALESCE(SUM(qty-returned),0) FROM allocations WHERE lot=?", (e["lot"],)).fetchone()[0]
+        e["can_undo"] = not r and not sold and lot["picked"] >= e["qty"]
     return events
 
-def purchase_period(start=None,end=None):
-    today=C.today()
-    if start is None and end is None:return today[:7]+'-01',today
-    for value in (start,end):
-        if not isinstance(value,str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',value):
-            raise ValueError('Boshlanish va tugash sanasini kiriting.')
-        try:date.fromisoformat(value)
-        except ValueError:raise ValueError('Sana noto‘g‘ri.') from None
-    if start>end:raise ValueError('Boshlanish sanasi tugash sanasidan keyin bo‘lmasin.')
-    return start,end
+
+def purchase_period(start=None, end=None):
+    today = core.today()
+    if start is None and end is None:
+        return today[:7] + "-01", today
+    for value in (start, end):
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            raise ValueError("Boshlanish va tugash sanasini kiriting.")
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            raise ValueError("Sana noto‘g‘ri.") from None
+    if start > end:
+        raise ValueError("Boshlanish sanasi tugash sanasidan keyin bo‘lmasin.")
+    return start, end
+
 
 def expense_version(r):
-    return hashlib.sha256(json.dumps([r[k] for k in ('person','description','amount','source','dt')],ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps([r[k] for k in ("person", "description", "amount", "source", "dt")], ensure_ascii=False).encode()
+    ).hexdigest()
 
-def expense_center(c,start,end):
-    start,end=purchase_period(start,end)
-    companies=[]
-    for co in C.rows(c,'SELECT * FROM companies ORDER BY id'):
-        i=co['id']; entries=[dict(r) for r in C.rows(c,'SELECT * FROM expenses WHERE company=? AND substr(dt,1,10) BETWEEN ? AND ? ORDER BY dt DESC,id DESC',(i,start,end))]
-        for r in entries:r['version']=expense_version(r)
-        people=[]
-        for r in C.rows(c,"SELECT person FROM expenses WHERE company=? AND source='personal' UNION SELECT person FROM reimbursements WHERE company=? ORDER BY person",(i,i)):
-            person=r[0]; balance=C.employee_balance(c,i,person)
-            spent=c.execute("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE company=? AND person=? AND source='personal'",(i,person)).fetchone()[0]
-            returned=c.execute('SELECT COALESCE(SUM(amount),0) FROM reimbursements WHERE company=? AND person=?',(i,person)).fetchone()[0]
-            people.append({'name':person,'balance':balance,'spent':spent,'returned':returned,**O.expense_period_person(c,i,person,start,end)})
-        refunds=[dict(r) for r in C.rows(c,'SELECT * FROM reimbursements WHERE company=? AND substr(dt,1,10) BETWEEN ? AND ? ORDER BY dt DESC,id DESC',(i,start,end))]
-        companies.append({'id':i,'name':co['name'],'total':sum(r['amount'] for r in entries),'debt':sum(max(0,r['balance']) for r in people),'period_personal':sum(r['period_spent'] for r in people),'opening':sum(r['opening'] for r in people),'period_closing':sum(r['closing'] for r in people),'people':people,'entries':entries,'reimbursements':refunds})
-    return {'start':start,'end':end,'today':C.today(),'companies':companies}
+
+def expense_center(c, start, end):
+    start, end = purchase_period(start, end)
+    companies = []
+    for co in core.rows(c, "SELECT * FROM companies ORDER BY id"):
+        i = co["id"]
+        entries = [
+            dict(r)
+            for r in core.rows(
+                c,
+                "SELECT * FROM expenses WHERE company=? AND substr(dt,1,10) BETWEEN ? AND ? ORDER BY dt DESC,id DESC",
+                (i, start, end),
+            )
+        ]
+        for r in entries:
+            r["version"] = expense_version(r)
+        people = []
+        for r in core.rows(
+            c,
+            "SELECT person FROM expenses WHERE company=? AND source='personal' UNION SELECT person FROM reimbursements WHERE company=? ORDER BY person",
+            (i, i),
+        ):
+            person = r[0]
+            balance = core.employee_balance(c, i, person)
+            spent = c.execute(
+                "SELECT COALESCE(SUM(amount),0) FROM expenses WHERE company=? AND person=? AND source='personal'",
+                (i, person),
+            ).fetchone()[0]
+            returned = c.execute(
+                "SELECT COALESCE(SUM(amount),0) FROM reimbursements WHERE company=? AND person=?", (i, person)
+            ).fetchone()[0]
+            people.append(
+                {
+                    "name": person,
+                    "balance": balance,
+                    "spent": spent,
+                    "returned": returned,
+                    **operations.expense_period_person(c, i, person, start, end),
+                }
+            )
+        refunds = [
+            dict(r)
+            for r in core.rows(
+                c,
+                "SELECT * FROM reimbursements WHERE company=? AND substr(dt,1,10) BETWEEN ? AND ? ORDER BY dt DESC,id DESC",
+                (i, start, end),
+            )
+        ]
+        companies.append(
+            {
+                "id": i,
+                "name": co["name"],
+                "total": sum(r["amount"] for r in entries),
+                "debt": sum(max(0, r["balance"]) for r in people),
+                "period_personal": sum(r["period_spent"] for r in people),
+                "opening": sum(r["opening"] for r in people),
+                "period_closing": sum(r["closing"] for r in people),
+                "people": people,
+                "entries": entries,
+                "reimbursements": refunds,
+            }
+        )
+    return {"start": start, "end": end, "today": core.today(), "companies": companies}
+
 
 def company_center(c):
-    start,end=purchase_period(); result=[]
-    inventory=C.inventory(c)
-    def total(q,args):return c.execute(q,args).fetchone()[0]
-    join=' FROM orders o JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id WHERE b.company=?'
-    for co in C.rows(c,'SELECT * FROM companies ORDER BY id'):
-        i=co['id']; gross=total('SELECT COALESCE(SUM(o.charge),0)'+join+' AND historical=0',(i,)); refund=total("SELECT COALESCE(SUM(e.amount),0) FROM bank_events e JOIN banks b ON b.id=e.bank_id WHERE b.company=? AND e.kind='refund'",(i,)); paid=total('SELECT COALESCE(SUM(amount),0) FROM company_payments WHERE company=?',(i,))
-        result.append({'id':i,'name':co['name'],'monthly':total('SELECT COALESCE(SUM(o.charge),0)'+join+' AND substr(o.dt,1,10) BETWEEN ? AND ?',(i,start,end)),'gross':gross,'refund':refund,'paid':paid,'debt':gross-refund-paid,'stock':sum(x['available'] for x in inventory if x['company']==i),'pending':total('SELECT COALESCE(SUM(l.qty-l.picked-l.canceled),0) FROM lots l JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id WHERE b.company=?',(i,)),'payments':[dict(r) for r in C.rows(c,'SELECT id,amount,dt FROM company_payments WHERE company=? ORDER BY dt DESC,id DESC',(i,))]})
-    return {'start':start,'end':end,'companies':result}
+    start, end = purchase_period()
+    result = []
+    inventory = core.inventory(c)
+
+    def total(q, args):
+        return c.execute(q, args).fetchone()[0]
+
+    join = " FROM orders o JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id WHERE b.company=?"
+    for co in core.rows(c, "SELECT * FROM companies ORDER BY id"):
+        i = co["id"]
+        gross = total("SELECT COALESCE(SUM(o.charge),0)" + join + " AND historical=0", (i,))
+        refund = total(
+            "SELECT COALESCE(SUM(e.amount),0) FROM bank_events e JOIN banks b ON b.id=e.bank_id WHERE b.company=? AND e.kind='refund'",
+            (i,),
+        )
+        paid = total("SELECT COALESCE(SUM(amount),0) FROM company_payments WHERE company=?", (i,))
+        result.append(
+            {
+                "id": i,
+                "name": co["name"],
+                "monthly": total(
+                    "SELECT COALESCE(SUM(o.charge),0)" + join + " AND substr(o.dt,1,10) BETWEEN ? AND ?",
+                    (i, start, end),
+                ),
+                "gross": gross,
+                "refund": refund,
+                "paid": paid,
+                "debt": gross - refund - paid,
+                "stock": sum(x["available"] for x in inventory if x["company"] == i),
+                "pending": total(
+                    "SELECT COALESCE(SUM(l.qty-l.picked-l.canceled),0) FROM lots l JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id WHERE b.company=?",
+                    (i,),
+                ),
+                "payments": [
+                    dict(r)
+                    for r in core.rows(
+                        c, "SELECT id,amount,dt FROM company_payments WHERE company=? ORDER BY dt DESC,id DESC", (i,)
+                    )
+                ],
+            }
+        )
+    return {"start": start, "end": end, "companies": result}
+
 
 def excel_url(c):
-    r=c.execute("SELECT value FROM meta WHERE key='mini_excel_url'").fetchone()
-    return r[0] if r else ''
+    r = c.execute("SELECT value FROM meta WHERE key='mini_excel_url'").fetchone()
+    return r[0] if r else ""
 
-def set_excel_url(c,value):
-    try:u=urlsplit(value)
-    except ValueError:raise ValueError('OneDrive havolasi noto‘g‘ri.') from None
-    if u.scheme!='https' or u.netloc.lower() not in ('onedrive.live.com','1drv.ms') or not u.path and not u.query or any(ord(x)<33 for x in value):raise ValueError('Faqat HTTPS OneDrive havolasini kiriting.')
-    c.execute("INSERT INTO meta(key,value) VALUES('mini_excel_url',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(value,))
+
+def set_excel_url(c, value):
+    try:
+        u = urlsplit(value)
+    except ValueError:
+        raise ValueError("OneDrive havolasi noto‘g‘ri.") from None
+    if (
+        u.scheme != "https"
+        or u.netloc.lower() not in ("onedrive.live.com", "1drv.ms")
+        or not u.path
+        and not u.query
+        or any(ord(x) < 33 for x in value)
+    ):
+        raise ValueError("Faqat HTTPS OneDrive havolasini kiriting.")
+    c.execute(
+        "INSERT INTO meta(key,value) VALUES('mini_excel_url',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (value,),
+    )
     return 1
 
-def edit_expense(c,args):
-    rid,version,person,description,amount,source,dt=args
-    r=C.one(c,'SELECT * FROM expenses WHERE id=?',(C.num(rid),));i=r['company']
-    if version!=expense_version(r):raise ValueError('Xarajat boshqa joyda o‘zgargan. Yangilab qayta oching.')
-    person=C.val(person);description=C.val(description);amount=C.num(amount);dt=purchase_period(dt,dt)[0]
-    if source not in ('personal','company'):raise ValueError('Manba noto‘g‘ri.')
-    keys=('person','description','amount','source','dt');before={k:r[k] for k in keys};after=dict(zip(keys,(person,description,amount,source,dt)))
-    c.execute('UPDATE expenses SET person=?,description=?,amount=?,source=?,dt=? WHERE id=?',(person,description,amount,source,dt,r['id']))
-    for name in {r['person'],person}:
-        if C.employee_balance(c,i,name)<0:raise ValueError('Avval qaytarilgan pul xarajatdan oshib ketadi. Tahrir saqlanmadi.')
-    return r['id'],{'before':before,'after':after}
 
-def profit_report(c,start=None,end=None):
-    start,end=purchase_period(start,end)
-    companies=[dict(r) for r in C.rows(c,'SELECT id,name FROM companies ORDER BY id')]
-    groups={x['name']:{**x,'profit':None,'settled':0,'pending':0,'results':[]} for x in companies}
-    if E.exists(c):
-        for r in C.rows(c,'SELECT id FROM export_batches WHERE substr(dt,1,10) BETWEEN ? AND ? ORDER BY id DESC',(start,end)):
-            b=E.get_batch(c,r[0]); active={l['company_name'] for l in b['lines'] if l['active_qty']>0}
+def edit_expense(c, args):
+    rid, version, person, description, amount, source, dt = args
+    r = core.one(c, "SELECT * FROM expenses WHERE id=?", (core.num(rid),))
+    i = r["company"]
+    if version != expense_version(r):
+        raise ValueError("Xarajat boshqa joyda o‘zgargan. Yangilab qayta oching.")
+    person = core.val(person)
+    description = core.val(description)
+    amount = core.num(amount)
+    dt = purchase_period(dt, dt)[0]
+    if source not in ("personal", "company"):
+        raise ValueError("Manba noto‘g‘ri.")
+    keys = ("person", "description", "amount", "source", "dt")
+    before = {k: r[k] for k in keys}
+    after = dict(zip(keys, (person, description, amount, source, dt)))
+    c.execute(
+        "UPDATE expenses SET person=?,description=?,amount=?,source=?,dt=? WHERE id=?",
+        (person, description, amount, source, dt, r["id"]),
+    )
+    for name in {r["person"], person}:
+        if core.employee_balance(c, i, name) < 0:
+            raise ValueError("Avval qaytarilgan pul xarajatdan oshib ketadi. Tahrir saqlanmadi.")
+    return r["id"], {"before": before, "after": after}
+
+
+def profit_report(c, start=None, end=None):
+    start, end = purchase_period(start, end)
+    companies = [dict(r) for r in core.rows(c, "SELECT id,name FROM companies ORDER BY id")]
+    groups = {x["name"]: {**x, "profit": None, "settled": 0, "pending": 0, "results": []} for x in companies}
+    if export_sales.exists(c):
+        for r in core.rows(
+            c, "SELECT id FROM export_batches WHERE substr(dt,1,10) BETWEEN ? AND ? ORDER BY id DESC", (start, end)
+        ):
+            b = export_sales.get_batch(c, r[0])
+            active = {l["company_name"] for l in b["lines"] if l["active_qty"] > 0}
             for name in active:
-                g=groups[name]
-                if not b['ready']:
-                    g['pending']+=1
-                    g['results'].append({'batch':b['id'],'dt':b['dt'],'name':b['name'],'ready':False})
-            for z in b['results']:
-                g=groups[z['company']];g['settled']+=1;g['profit']=(g['profit'] or 0)+z['profit'];g['results'].append({**z,'batch':b['id'],'dt':b['dt'],'name':b['name'],'ready':True})
-    return {'start':start,'end':end,'today':C.today(),'companies':list(groups.values()),'profit':sum(g['profit'] or 0 for g in groups.values()) if any(g['settled'] for g in groups.values()) else None}
+                g = groups[name]
+                if not b["ready"]:
+                    g["pending"] += 1
+                    g["results"].append({"batch": b["id"], "dt": b["dt"], "name": b["name"], "ready": False})
+            for z in b["results"]:
+                g = groups[z["company"]]
+                g["settled"] += 1
+                g["profit"] = (g["profit"] or 0) + z["profit"]
+                g["results"].append({**z, "batch": b["id"], "dt": b["dt"], "name": b["name"], "ready": True})
+    return {
+        "start": start,
+        "end": end,
+        "today": core.today(),
+        "companies": list(groups.values()),
+        "profit": sum(g["profit"] or 0 for g in groups.values())
+        if any(g["settled"] for g in groups.values())
+        else None,
+    }
 
-def data(c,view,start=None,end=None,light=False):
-    def query(q,p=()):return [dict(x) for x in c.execute(q,p)]
-    if view=='profit':return profit_report(c,start,end)
-    if view=='partners':raise ValueError('Sherik ulushlari o‘chirilgan. Foyda / zarar bo‘limidan foydalaning.')
-    if view=='shop':return {**R.shop_view(c),'company_debts':O.shop_debts(c),'credit_customers':SC.view(c)}
-    if view=='sale_returns':return R.returns(c)
-    if view=='export_sales':return S.view(c)
-    if view=='expense_center':return expense_center(c,start,end)
-    if view=='company_center':return company_center(c)
-    if view=='excel':return {'url':excel_url(c)}
-    if view=='home':
-        start,end=purchase_period(start,end)
+
+def data(c, view, start=None, end=None, light=False):
+    def query(q, p=()):
+        return [dict(x) for x in c.execute(q, p)]
+
+    if view == "profit":
+        return profit_report(c, start, end)
+    if view == "partners":
+        raise ValueError("Sherik ulushlari o‘chirilgan. Foyda / zarar bo‘limidan foydalaning.")
+    if view == "shop":
+        return {
+            **release.shop_view(c),
+            "company_debts": operations.shop_debts(c),
+            "credit_customers": shop_credit.view(c),
+        }
+    if view == "sale_returns":
+        return release.returns(c)
+    if view == "export_sales":
+        return sales_admin.view(c)
+    if view == "expense_center":
+        return expense_center(c, start, end)
+    if view == "company_center":
+        return company_center(c)
+    if view == "excel":
+        return {"url": excel_url(c)}
+    if view == "home":
+        start, end = purchase_period(start, end)
         # Each order is counted once; amounts represent gross recorded card charges.
-        total,count=c.execute('SELECT COALESCE(SUM(charge),0),COUNT(*) FROM orders WHERE substr(dt,1,10) BETWEEN ? AND ?',(start,end)).fetchone()
-        return {'month':C.today()[:7], 'today':C.today(), 'start':start, 'end':end, 'purchases':total, 'order_count':count, 'stock':sum(x['available'] for x in C.inventory(c)), 'pending':c.execute('SELECT COALESCE(SUM(qty-picked-canceled),0) FROM lots').fetchone()[0], 'companies':query('SELECT * FROM companies ORDER BY id')}
-    if view=='banks':
-        bs=query('SELECT b.*,c.name company_name FROM banks b JOIN companies c ON c.id=b.company ORDER BY c.name,b.bank')
+        total, count = c.execute(
+            "SELECT COALESCE(SUM(charge),0),COUNT(*) FROM orders WHERE substr(dt,1,10) BETWEEN ? AND ?", (start, end)
+        ).fetchone()
+        return {
+            "month": core.today()[:7],
+            "today": core.today(),
+            "start": start,
+            "end": end,
+            "purchases": total,
+            "order_count": count,
+            "stock": sum(x["available"] for x in core.inventory(c)),
+            "pending": c.execute("SELECT COALESCE(SUM(qty-picked-canceled),0) FROM lots").fetchone()[0],
+            "companies": query("SELECT * FROM companies ORDER BY id"),
+        }
+    if view == "banks":
+        bs = query(
+            "SELECT b.*,c.name company_name FROM banks b JOIN companies c ON c.id=b.company ORDER BY c.name,b.bank"
+        )
         for b in bs:
-            b['balance']=C.status(c,b['id'])['balance'];b['available']=b['limit_krw']-b['balance'] if b['kind']=='credit' else b['balance'];b['cards']=query('SELECT id,holder,prefix,suffix FROM cards WHERE bank_id=?',(b['id'],))
+            b["balance"] = core.status(c, b["id"])["balance"]
+            b["available"] = b["limit_krw"] - b["balance"] if b["kind"] == "credit" else b["balance"]
+            b["cards"] = query("SELECT id,holder,prefix,suffix FROM cards WHERE bank_id=?", (b["id"],))
         return bs
-    if view=='pickup':return query('SELECT l.id,l.model,l.qty-l.picked-l.canceled remaining,p.recipient,p.address,p.phone,p.postcode,o.number,o.store,c.name company_name FROM lots l JOIN orders o ON o.id=l.order_id JOIN profiles p ON p.id=o.profile JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies c ON c.id=b.company WHERE l.qty>l.picked+l.canceled ORDER BY p.address,o.dt,l.id LIMIT 500')
-    if view=='stock':
-        stock=[dict(x) for x in C.inventory(c) if x['available']>0]
-        names={x['id']:x['name'] for x in query('SELECT id,name FROM companies')}
-        for x in stock:x['company_name']=names.get(x['company'],'Noma’lum');x['version']=product_version(x)
+    if view == "pickup":
+        return query(
+            "SELECT l.id,l.model,l.qty-l.picked-l.canceled remaining,p.recipient,p.address,p.phone,p.postcode,o.number,o.store,c.name company_name FROM lots l JOIN orders o ON o.id=l.order_id JOIN profiles p ON p.id=o.profile JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies c ON c.id=b.company WHERE l.qty>l.picked+l.canceled ORDER BY p.address,o.dt,l.id LIMIT 500"
+        )
+    if view == "stock":
+        stock = [dict(x) for x in core.inventory(c) if x["available"] > 0]
+        names = {x["id"]: x["name"] for x in query("SELECT id,name FROM companies")}
+        for x in stock:
+            x["company_name"] = names.get(x["company"], "Noma’lum")
+            x["version"] = product_version(x)
         if stock:
-            ids=[x['id'] for x in stock]
-            events=[]
-            for offset in range(0,len(ids),200):
-                batch=ids[offset:offset+200]
-                rows=query('SELECT id,lot,qty,worker,dt FROM pickup_events WHERE lot IN ('+','.join('?' for _ in batch)+') ORDER BY id',batch)
-                for i in range(0,len(rows),200):events.extend(annotate_pickups(c,rows[i:i+200]))
-            by_lot={i:[] for i in ids}
+            ids = [x["id"] for x in stock]
+            events = []
+            for offset in range(0, len(ids), 200):
+                batch = ids[offset : offset + 200]
+                rows = query(
+                    "SELECT id,lot,qty,worker,dt FROM pickup_events WHERE lot IN ("
+                    + ",".join("?" for _ in batch)
+                    + ") ORDER BY id",
+                    batch,
+                )
+                for i in range(0, len(rows), 200):
+                    events.extend(annotate_pickups(c, rows[i : i + 200]))
+            by_lot = {i: [] for i in ids}
             for e in events:
-                if not e['reversed']:by_lot[e['lot']].append(e)
+                if not e["reversed"]:
+                    by_lot[e["lot"]].append(e)
             for x in stock:
-                x['pickups']=by_lot[x['id']]
-                x['unknown_pickup_qty']=max(0,x['picked']-sum(e['qty'] for e in x['pickups']))
+                x["pickups"] = by_lot[x["id"]]
+                x["unknown_pickup_qty"] = max(0, x["picked"] - sum(e["qty"] for e in x["pickups"]))
         return stock
-    if view=='pickup_history':
-        return annotate_pickups(c,query("""SELECT e.id,e.lot,e.qty,e.worker,e.dt,l.model,o.number,o.store,
+    if view == "pickup_history":
+        return annotate_pickups(
+            c,
+            query("""SELECT e.id,e.lot,e.qty,e.worker,e.dt,l.model,o.number,o.store,
             p.recipient,p.address,p.phone,p.postcode,c.name company_name
             FROM pickup_events e JOIN lots l ON l.id=e.lot
             JOIN orders o ON o.id=l.order_id JOIN profiles p ON p.id=o.profile
             JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id
-            JOIN companies c ON c.id=b.company ORDER BY e.dt DESC,e.id DESC LIMIT 500"""))
-    if view=='orders':
-        records=query('SELECT l.id,l.model,l.cpu,l.gpu,l.ram,l.ssd,l.display,l.os,l.color,l.qty,l.cost,l.canceled,o.id order_id,o.dt,o.number,o.store,b.company,c.name company_name,p.recipient FROM lots l JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies c ON c.id=b.company JOIN profiles p ON p.id=o.profile ORDER BY o.dt DESC,l.id DESC')
-        financial={}
+            JOIN companies c ON c.id=b.company ORDER BY e.dt DESC,e.id DESC LIMIT 500"""),
+        )
+    if view == "orders":
+        records = query(
+            "SELECT l.id,l.model,l.cpu,l.gpu,l.ram,l.ssd,l.display,l.os,l.color,l.qty,l.cost,l.canceled,o.id order_id,o.dt,o.number,o.store,b.company,c.name company_name,p.recipient FROM lots l JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies c ON c.id=b.company JOIN profiles p ON p.id=o.profile ORDER BY o.dt DESC,l.id DESC"
+        )
+        financial = {}
         for r in records:
-            r['version']=product_version(r)
+            r["version"] = product_version(r)
             if not light:
-                if r['order_id'] not in financial:financial[r['order_id']]=F.view(c,r['order_id'])
-                r['finance']=financial[r['order_id']]
+                if r["order_id"] not in financial:
+                    financial[r["order_id"]] = finance_admin.view(c, r["order_id"])
+                r["finance"] = financial[r["order_id"]]
         return records
-    if view=='expenses':return query('SELECT e.id,c.name company_name,e.person,e.description,e.amount,e.source,e.dt FROM expenses e JOIN companies c ON c.id=e.company ORDER BY e.dt DESC,e.id DESC LIMIT 300')
-    if view=='customers':return [{'name':x['name'],'balance':C.customer_balance(c,x['id'])} for x in C.rows(c,'SELECT * FROM customers ORDER BY name')]
-    if view=='sales':return query('SELECT s.id,c.name customer,s.model,s.qty,s.usd_cents,s.dt FROM sales s JOIN customers c ON c.id=s.customer ORDER BY s.dt DESC,s.id DESC LIMIT 300')
-    raise ValueError('Bo‘lim topilmadi.')
+    if view == "expenses":
+        return query(
+            "SELECT e.id,c.name company_name,e.person,e.description,e.amount,e.source,e.dt FROM expenses e JOIN companies c ON c.id=e.company ORDER BY e.dt DESC,e.id DESC LIMIT 300"
+        )
+    if view == "customers":
+        return [
+            {"name": x["name"], "balance": core.customer_balance(c, x["id"])}
+            for x in core.rows(c, "SELECT * FROM customers ORDER BY name")
+        ]
+    if view == "sales":
+        return query(
+            "SELECT s.id,c.name customer,s.model,s.qty,s.usd_cents,s.dt FROM sales s JOIN customers c ON c.id=s.customer ORDER BY s.dt DESC,s.id DESC LIMIT 300"
+        )
+    raise ValueError("Bo‘lim topilmadi.")
 
-ALLOWED={'expense','pick','bank','card','pay','deposit','company','undo_pick','edit_bank','edit_card','edit_expense','reimburse','companypay','set_excel_url'}
-EXTRA={'customer_v2_create':4,'customer_v2_pay':6,'export_create':3,'export_receipt':5,'export_exchange':3,'export_costs':4,'merge_employee':3,'undo_pick':1,'edit_bank':4,'edit_card':4,'edit_expense':7,'set_excel_url':1}
 
-def undo_pick(c,pickup_id,actor,worker):
-    e=C.one(c,'SELECT * FROM pickup_events WHERE id=?',(C.num(pickup_id),))
-    if reversal_exists(c) and c.execute('SELECT 1 FROM pickup_reversals WHERE pickup_id=?',(e['id'],)).fetchone():raise ValueError('Bu olish amali avval qaytarilgan.')
-    if c.execute('SELECT 1 FROM allocations WHERE lot=? AND qty>returned',(e['lot'],)).fetchone():raise ValueError('Bu buyurtmadan sotuv mavjud. Avval sotuvni qaytaring.')
-    l=C.one(c,'SELECT * FROM lots WHERE id=?',(e['lot'],))
-    if l['picked']<e['qty']:raise ValueError('Omborda yetarli mahsulot yo‘q.')
-    c.execute('CREATE TABLE IF NOT EXISTS pickup_reversals(pickup_id INTEGER PRIMARY KEY REFERENCES pickup_events(id),actor TEXT NOT NULL,worker TEXT NOT NULL,dt TEXT NOT NULL)')
-    c.execute('INSERT INTO pickup_reversals VALUES(?,?,?,?)',(e['id'],str(actor),worker,C.now()))
+def undo_pick(c, pickup_id, actor, worker):
+    e = core.one(c, "SELECT * FROM pickup_events WHERE id=?", (core.num(pickup_id),))
+    if reversal_exists(c) and c.execute("SELECT 1 FROM pickup_reversals WHERE pickup_id=?", (e["id"],)).fetchone():
+        raise ValueError("Bu olish amali avval qaytarilgan.")
+    if c.execute("SELECT 1 FROM allocations WHERE lot=? AND qty>returned", (e["lot"],)).fetchone():
+        raise ValueError("Bu buyurtmadan sotuv mavjud. Avval sotuvni qaytaring.")
+    l = core.one(c, "SELECT * FROM lots WHERE id=?", (e["lot"],))
+    if l["picked"] < e["qty"]:
+        raise ValueError("Omborda yetarli mahsulot yo‘q.")
+    c.execute(
+        "CREATE TABLE IF NOT EXISTS pickup_reversals(pickup_id INTEGER PRIMARY KEY REFERENCES pickup_events(id),actor TEXT NOT NULL,worker TEXT NOT NULL,dt TEXT NOT NULL)"
+    )
+    c.execute("INSERT INTO pickup_reversals VALUES(?,?,?,?)", (e["id"], str(actor), worker, core.now()))
     # Arrival is retained: undoing a pickup does not prove that delivery did not occur.
-    c.execute('UPDATE lots SET picked=picked-? WHERE id=?',(e['qty'],e['lot']))
-    return e['id']
+    c.execute("UPDATE lots SET picked=picked-? WHERE id=?", (e["qty"], e["lot"]))
+    return e["id"]
 
-def edit_bank(c,args):
-    g,name,limit,opening=args;g=C.num(g);b=C.status(c,g);name=C.bank(name);limit=C.num(limit,True);opening=C.num(opening,True)
-    if b['kind']=='credit' and limit<=0 or b['kind']=='debit' and limit!=0:raise ValueError('Bank turiga mos limit kiriting.')
-    if name!=b['bank'] and (c.execute('SELECT 1 FROM cards WHERE bank_id=?',(g,)).fetchone() or c.execute('SELECT 1 FROM bank_events WHERE bank_id=?',(g,)).fetchone()):raise ValueError('Karta yoki operatsiyasi bor bankning nomini almashtirib bo‘lmaydi.')
-    before={k:b[k] for k in ('bank','limit_krw','opening')};after={'bank':name,'limit_krw':limit,'opening':opening}
-    c.execute('UPDATE banks SET bank=?,limit_krw=?,opening=? WHERE id=?',(name,limit,opening,g))
-    return g,{'before':before,'after':after}
 
-def edit_card(c,args):
-    k,h,p,s=args;k=C.num(k);r=C.one(c,'SELECT k.*,b.bank FROM cards k JOIN banks b ON b.id=k.bank_id WHERE k.id=?',(k,));h=C.val(h)
-    if not re.fullmatch(r'[0-9]{8}',p) or not re.fullmatch(r'[0-9]{4}',s):raise ValueError('Faqat birinchi 8 va oxirgi 4 raqamni yozing.')
-    if c.execute('SELECT 1 FROM cards k JOIN banks b ON b.id=k.bank_id WHERE b.bank=? AND k.prefix=? AND k.suffix=? AND k.id<>?',(r['bank'],p,s,k)).fetchone():raise ValueError('Karta takrorlangan.')
-    before={key:r[key] for key in ('holder','prefix','suffix')};after={'holder':h,'prefix':p,'suffix':s}
-    c.execute('UPDATE cards SET holder=?,prefix=?,suffix=? WHERE id=?',(h,p,s,k))
-    return k,{'before':before,'after':after}
+def edit_bank(c, args):
+    g, name, limit, opening = args
+    g = core.num(g)
+    b = core.status(c, g)
+    name = core.bank(name)
+    limit = core.num(limit, True)
+    opening = core.num(opening, True)
+    if b["kind"] == "credit" and limit <= 0 or b["kind"] == "debit" and limit != 0:
+        raise ValueError("Bank turiga mos limit kiriting.")
+    if name != b["bank"] and (
+        c.execute("SELECT 1 FROM cards WHERE bank_id=?", (g,)).fetchone()
+        or c.execute("SELECT 1 FROM bank_events WHERE bank_id=?", (g,)).fetchone()
+    ):
+        raise ValueError("Karta yoki operatsiyasi bor bankning nomini almashtirib bo‘lmaydi.")
+    before = {k: b[k] for k in ("bank", "limit_krw", "opening")}
+    after = {"bank": name, "limit_krw": limit, "opening": opening}
+    c.execute("UPDATE banks SET bank=?,limit_krw=?,opening=? WHERE id=?", (name, limit, opening, g))
+    return g, {"before": before, "after": after}
 
-ALLOWED.update(('edit_product','customer_v2_create','customer_v2_pay','export_create','export_receipt','export_exchange','export_costs','merge_employee'))
 
-PRODUCT_FIELDS=('model','cpu','gpu','ram','ssd','display','os','color')
+def edit_card(c, args):
+    k, h, p, s = args
+    k = core.num(k)
+    r = core.one(c, "SELECT k.*,b.bank FROM cards k JOIN banks b ON b.id=k.bank_id WHERE k.id=?", (k,))
+    h = core.val(h)
+    if not re.fullmatch(r"[0-9]{8}", p) or not re.fullmatch(r"[0-9]{4}", s):
+        raise ValueError("Faqat birinchi 8 va oxirgi 4 raqamni yozing.")
+    if c.execute(
+        "SELECT 1 FROM cards k JOIN banks b ON b.id=k.bank_id WHERE b.bank=? AND k.prefix=? AND k.suffix=? AND k.id<>?",
+        (r["bank"], p, s, k),
+    ).fetchone():
+        raise ValueError("Karta takrorlangan.")
+    before = {key: r[key] for key in ("holder", "prefix", "suffix")}
+    after = {"holder": h, "prefix": p, "suffix": s}
+    c.execute("UPDATE cards SET holder=?,prefix=?,suffix=? WHERE id=?", (h, p, s, k))
+    return k, {"before": before, "after": after}
+
+
+PRODUCT_FIELDS = ("model", "cpu", "gpu", "ram", "ssd", "display", "os", "color")
+
+
 def product_version(r):
-    return hashlib.sha256(json.dumps([r[k] for k in PRODUCT_FIELDS],ensure_ascii=False).encode()).hexdigest()
-def edit_product(c,args):
-    lot,version,*values=args;lot=C.num(lot);r=C.one(c,'SELECT * FROM lots WHERE id=?',(lot,))
-    if version!=product_version(r):raise ValueError('Mahsulot o‘zgargan. Yangilab qayta oching.')
-    before={k:r[k] for k in PRODUCT_FIELDS};after={k:C.english_product(k,v) for k,v in zip(PRODUCT_FIELDS,values)}
-    after['model']=C.val(after['model'],'Model')
-    if any(re.search(r'[가-힣]',v) for v in after.values()):raise ValueError('Model va parametrlarni inglizchada yozing.')
+    return hashlib.sha256(json.dumps([r[k] for k in PRODUCT_FIELDS], ensure_ascii=False).encode()).hexdigest()
+
+
+def edit_product(c, args):
+    lot, version, *values = args
+    lot = core.num(lot)
+    r = core.one(c, "SELECT * FROM lots WHERE id=?", (lot,))
+    if version != product_version(r):
+        raise ValueError("Mahsulot o‘zgargan. Yangilab qayta oching.")
+    before = {k: r[k] for k in PRODUCT_FIELDS}
+    after = {k: core.english_product(k, v) for k, v in zip(PRODUCT_FIELDS, values)}
+    after["model"] = core.val(after["model"], "Model")
+    if any(re.search(r"[가-힣]", v) for v in after.values()):
+        raise ValueError("Model va parametrlarni inglizchada yozing.")
     # Do not rename mixed allocations: old sales may cover several distinct lots.
-    sales=C.rows(c,'SELECT DISTINCT sale FROM allocations WHERE lot=?',(lot,))
-    if before['model']!=after['model']:
+    sales = core.rows(c, "SELECT DISTINCT sale FROM allocations WHERE lot=?", (lot,))
+    if before["model"] != after["model"]:
         for sale in sales:
-            if c.execute('SELECT COUNT(DISTINCT lot) FROM allocations WHERE sale=?',(sale[0],)).fetchone()[0]!=1:raise ValueError('Bu sotuv bir nechta lotga bog‘langan. Modelni alohida tuzatish kerak.')
-        for sale in sales:c.execute('UPDATE sales SET model=? WHERE id=?',(after['model'],sale[0]))
-    c.execute('UPDATE lots SET '+','.join(k+'=?' for k in PRODUCT_FIELDS)+' WHERE id=?',(*after.values(),lot))
-    return lot,{'before':before,'after':after}
+            if c.execute("SELECT COUNT(DISTINCT lot) FROM allocations WHERE sale=?", (sale[0],)).fetchone()[0] != 1:
+                raise ValueError("Bu sotuv bir nechta lotga bog‘langan. Modelni alohida tuzatish kerak.")
+        for sale in sales:
+            c.execute("UPDATE sales SET model=? WHERE id=?", (after["model"], sale[0]))
+    c.execute("UPDATE lots SET " + ",".join(k + "=?" for k in PRODUCT_FIELDS) + " WHERE id=?", (*after.values(), lot))
+    return lot, {"before": before, "after": after}
 
-EXTRA['edit_product']=10
 
-def merge_employee(c,args):
-    co,old,new=args;co=C.company(c,co)
-    if old==new or old.casefold()!=new.casefold():raise ValueError('Faqat bir xil ismning katta-kichik harflari birlashtiriladi.')
-    if not c.execute("SELECT 1 FROM expenses WHERE company=? AND person=? AND source='personal'",(co,old)).fetchone():raise ValueError('Xodim topilmadi.')
-    if not c.execute("SELECT 1 FROM expenses WHERE company=? AND person=? AND source='personal'",(co,new)).fetchone():raise ValueError('Asosiy xodim topilmadi.')
-    c.execute("UPDATE expenses SET person=? WHERE company=? AND person=? AND source='personal'",(new,co,old));c.execute('UPDATE reimbursements SET person=? WHERE company=? AND person=?',(new,co,old));return co
+def merge_employee(c, args):
+    co, old, new = args
+    co = core.company(c, co)
+    if old == new or old.casefold() != new.casefold():
+        raise ValueError("Faqat bir xil ismning katta-kichik harflari birlashtiriladi.")
+    if not c.execute("SELECT 1 FROM expenses WHERE company=? AND person=? AND source='personal'", (co, old)).fetchone():
+        raise ValueError("Xodim topilmadi.")
+    if not c.execute("SELECT 1 FROM expenses WHERE company=? AND person=? AND source='personal'", (co, new)).fetchone():
+        raise ValueError("Asosiy xodim topilmadi.")
+    c.execute("UPDATE expenses SET person=? WHERE company=? AND person=? AND source='personal'", (new, co, old))
+    c.execute("UPDATE reimbursements SET person=? WHERE company=? AND person=?", (new, co, old))
+    return co
 
-ALLOWED.update(('finance_edit_order','finance_cancel_order','finance_refund_order'))
-EXTRA.update(finance_edit_order=5,finance_cancel_order=3,finance_refund_order=5,sales_edit_line=5,sales_edit_payment=7)
-ALLOWED.update(('sales_edit_line','sales_edit_payment'))
 
-RELEASE={'shop_transfer':(3,R.transfer),'shop_sell':(5,R.shop_sell),'shop_expense':(3,R.expense),'shop_manager':(3,R.manager),'shop_exchange':(3,R.shop_exchange),'sale_return_safe':(4,R.return_sale)}
-RELEASE['shop_company_pay']=(4,O.shop_pay)
-RELEASE.update(shop_credit_sell=(5,SC.sell),shop_credit_pay=(4,SC.pay),shop_exchange=(3,SC.exchange))
+ALLOWED = {
+    "expense",
+    "pick",
+    "bank",
+    "card",
+    "pay",
+    "deposit",
+    "company",
+    "undo_pick",
+    "edit_bank",
+    "edit_card",
+    "edit_expense",
+    "reimburse",
+    "companypay",
+    "set_excel_url",
+    "edit_product",
+    "customer_v2_create",
+    "customer_v2_pay",
+    "export_create",
+    "export_receipt",
+    "export_exchange",
+    "export_costs",
+    "merge_employee",
+    "finance_edit_order",
+    "finance_cancel_order",
+    "finance_refund_order",
+    "sales_edit_line",
+    "sales_edit_payment",
+}
+# shop_exchange is the shop-credit wrapper; it still calls the cash-sale exchange when needed.
+RELEASE = {
+    "shop_transfer": (3, release.transfer),
+    "shop_sell": (5, release.shop_sell),
+    "shop_expense": (3, release.expense),
+    "shop_manager": (3, release.manager),
+    "sale_return_safe": (4, release.return_sale),
+    "shop_company_pay": (4, operations.shop_pay),
+    "shop_credit_sell": (5, shop_credit.sell),
+    "shop_credit_pay": (4, shop_credit.pay),
+    "shop_exchange": (3, shop_credit.exchange),
+}
 ALLOWED.update(RELEASE)
-EXTRA.update({k:v[0] for k,v in RELEASE.items()})
+EXTRA = {
+    "customer_v2_create": 4,
+    "customer_v2_pay": 6,
+    "export_create": 3,
+    "export_receipt": 5,
+    "export_exchange": 3,
+    "export_costs": 4,
+    "merge_employee": 3,
+    "undo_pick": 1,
+    "edit_bank": 4,
+    "edit_card": 4,
+    "edit_expense": 7,
+    "set_excel_url": 1,
+    "edit_product": 10,
+    "finance_edit_order": 5,
+    "finance_cancel_order": 3,
+    "finance_refund_order": 5,
+    "sales_edit_line": 5,
+    "sales_edit_payment": 7,
+    **{command: arity for command, (arity, _runner) in RELEASE.items()},
+}
 
-def action(c,u,cmd,args,req):
-    if cmd not in ALLOWED or not isinstance(args,list) or len(args)!=(EXTRA[cmd] if cmd in EXTRA else len(SPEC[cmd][2])) or any(not isinstance(x,str) or len(x)>(24000 if cmd in ('export_create','customer_v2_create') and j==2 else 500) for j,x in enumerate(args)):raise ValueError('Ma’lumot noto‘g‘ri.')
-    if not isinstance(req,str) or not re.fullmatch('[a-f0-9-]{36}',req):raise ValueError('Amal ID noto‘g‘ri.')
-    ref=f'mini:{u["id"]}:{req}'
-    if c.execute('SELECT 1 FROM audit WHERE ref=?',(ref,)).fetchone():return {'saved':True,'duplicate':True}
-    registered=c.execute('SELECT name FROM staff WHERE uid=?',(u['id'],)).fetchone()
-    delegated=O.get(c,u['id']) if u['id']!=ADMIN else None
-    worker=(delegated['name'] if delegated else None) or (registered['name'] if registered else None) or ' '.join(str(u.get(k,'')) for k in ('first_name','last_name')).strip() or 'Administrator'
-    details=None
-    if cmd in RELEASE:i=RELEASE[cmd][1](c,args);details={'args':args}
-    elif cmd=='sales_edit_line':i,details=S.edit_sale(c,args)
-    elif cmd=='sales_edit_payment':i,details=S.edit_payment(c,args)
-    elif cmd=='finance_edit_order':i,details=F.edit(c,args)
-    elif cmd=='finance_cancel_order':i,details=F.cancel(c,args)
-    elif cmd=='finance_refund_order':i,details=F.refund(c,args)
-    elif cmd=='customer_v2_create':i=V.create(c,args)
-    elif cmd=='customer_v2_pay':i=V.payment(c,args)
-    elif cmd=='export_create':i=E.create(c,args)
-    elif cmd=='export_receipt':i=E.receipt(c,args)
-    elif cmd=='export_exchange':i=E.exchange(c,args)
-    elif cmd=='export_costs':i=E.costs(c,args)
-    elif cmd=='merge_employee':i=merge_employee(c,args);details={'from':args[1],'to':args[2]}
-    elif cmd=='undo_pick':i=undo_pick(c,args[0],u['id'],worker)
-    elif cmd=='edit_product':i,details=edit_product(c,args)
-    elif cmd=='edit_bank':i,details=edit_bank(c,args)
-    elif cmd=='edit_card':i,details=edit_card(c,args)
-    elif cmd=='edit_expense':i,details=edit_expense(c,args)
-    elif cmd=='set_excel_url':i=set_excel_url(c,args[0])
-    else:i=run(c,cmd,args,actor=str(u['id']),worker=worker)
-    C.audit(c,u['id'],cmd+':'+str(i)+((' '+json.dumps(details,ensure_ascii=False)) if details else ''),ref)
-    return {'saved':True,'id':i}
+# Commands that return (id, audit details). Everything else returns an id only.
+_DETAIL_COMMANDS = {
+    "sales_edit_line": lambda connection, _user, args, _worker: sales_admin.edit_sale(connection, args),
+    "sales_edit_payment": lambda connection, _user, args, _worker: sales_admin.edit_payment(connection, args),
+    "finance_edit_order": lambda connection, _user, args, _worker: finance_admin.edit(connection, args),
+    "finance_cancel_order": lambda connection, _user, args, _worker: finance_admin.cancel(connection, args),
+    "finance_refund_order": lambda connection, _user, args, _worker: finance_admin.refund(connection, args),
+    "edit_product": lambda connection, _user, args, _worker: edit_product(connection, args),
+    "edit_bank": lambda connection, _user, args, _worker: edit_bank(connection, args),
+    "edit_card": lambda connection, _user, args, _worker: edit_card(connection, args),
+    "edit_expense": lambda connection, _user, args, _worker: edit_expense(connection, args),
+    "merge_employee": lambda connection, _user, args, _worker: (
+        merge_employee(connection, args),
+        {"from": args[1], "to": args[2]},
+    ),
+}
+_PLAIN_COMMANDS = {
+    "customer_v2_create": lambda connection, _user, args, _worker: customer_v2.create(connection, args),
+    "customer_v2_pay": lambda connection, _user, args, _worker: customer_v2.payment(connection, args),
+    "export_create": lambda connection, _user, args, _worker: export_sales.create(connection, args),
+    "export_receipt": lambda connection, _user, args, _worker: export_sales.receipt(connection, args),
+    "export_exchange": lambda connection, _user, args, _worker: export_sales.exchange(connection, args),
+    "export_costs": lambda connection, _user, args, _worker: export_sales.costs(connection, args),
+    "undo_pick": lambda connection, user, args, worker: undo_pick(connection, args[0], user["id"], worker),
+    "set_excel_url": lambda connection, _user, args, _worker: set_excel_url(connection, args[0]),
+}
+
+
+def _invoke_action(connection, user, command, args, worker):
+    if command in RELEASE:
+        return RELEASE[command][1](connection, args), {"args": args}
+    if command in _DETAIL_COMMANDS:
+        return _DETAIL_COMMANDS[command](connection, user, args, worker)
+    if command in _PLAIN_COMMANDS:
+        return _PLAIN_COMMANDS[command](connection, user, args, worker), None
+    return run(connection, command, args, actor=str(user["id"]), worker=worker), None
+
+
+def action(connection, user, command, args, request_id):
+    if (
+        command not in ALLOWED
+        or not isinstance(args, list)
+        or len(args) != (EXTRA[command] if command in EXTRA else len(SPEC[command][2]))
+        or any(
+            not isinstance(value, str)
+            or len(value) > (24000 if command in ("export_create", "customer_v2_create") and index == 2 else 500)
+            for index, value in enumerate(args)
+        )
+    ):
+        raise ValueError("Ma’lumot noto‘g‘ri.")
+    if not isinstance(request_id, str) or not re.fullmatch("[a-f0-9-]{36}", request_id):
+        raise ValueError("Amal ID noto‘g‘ri.")
+    ref = f"mini:{user['id']}:{request_id}"
+    if connection.execute("SELECT 1 FROM audit WHERE ref=?", (ref,)).fetchone():
+        return {"saved": True, "duplicate": True}
+    registered = connection.execute("SELECT name FROM staff WHERE uid=?", (user["id"],)).fetchone()
+    delegated = operations.get(connection, user["id"]) if user["id"] != ADMIN else None
+    worker = (
+        (delegated["name"] if delegated else None)
+        or (registered["name"] if registered else None)
+        or " ".join(str(user.get(key, "")) for key in ("first_name", "last_name")).strip()
+        or "Administrator"
+    )
+    saved_id, details = _invoke_action(connection, user, command, args, worker)
+    audit_text = command + ":" + str(saved_id)
+    if details:
+        audit_text += " " + json.dumps(details, ensure_ascii=False)
+    core.audit(connection, user["id"], audit_text, ref)
+    return {"saved": True, "id": saved_id}
+
 
 # Limit concurrency on the small VPS. Slow report/PNG requests no longer block all other requests.
 class MiniServer(ThreadingHTTPServer):
-    daemon_threads=True
-    request_queue_size=24
-    def __init__(self,*a,**k):
-        self.slots=BoundedSemaphore(6);super().__init__(*a,**k)
-    def process_request(self,request,address):
+    daemon_threads = True
+    request_queue_size = 24
+
+    def __init__(self, *a, **k):
+        self.slots = BoundedSemaphore(6)
+        super().__init__(*a, **k)
+
+    def process_request(self, request, address):
         self.slots.acquire()
-        try:super().process_request(request,address)
-        except BaseException:self.slots.release();raise
-    def process_request_thread(self,request,address):
-        try:super().process_request_thread(request,address)
-        finally:self.slots.release()
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.slots.release()
+
 
 # Business-wide delegation excludes owner/permission administration, even for all companies.
-OWNER_ONLY={'company','shop_manager','set_excel_url'}
+OWNER_ONLY = {"company", "shop_manager", "set_excel_url"}
+
+
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self,fmt,*args):pass
-    def reply(self,status,obj,typ='application/json; charset=utf-8'):
-        b=json.dumps(obj,ensure_ascii=False).encode() if typ.startswith('application/json') else obj
-        self.send_response(status);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.end_headers();self.wfile.write(b)
+    def log_message(self, fmt, *args):
+        pass
+
+    def reply(self, status, obj, typ="application/json; charset=utf-8"):
+        b = json.dumps(obj, ensure_ascii=False).encode() if typ.startswith("application/json") else obj
+        self.send_response(status)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(b)
+
     def do_GET(self):
-        if self.path=='/':return self.reply(200,(ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/app.js':return self.reply(200,(ROOT/'app.js').read_bytes(),'application/javascript; charset=utf-8')
-        if self.path=='/style.css':return self.reply(200,(ROOT/'style.css').read_bytes(),'text/css; charset=utf-8')
-        if self.path=='/health':return self.reply(200,{'ok':True})
-        self.reply(404,{'error':'Topilmadi'})
+        if self.path == "/":
+            return self.reply(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/app.js":
+            return self.reply(200, (ROOT / "app.js").read_bytes(), "application/javascript; charset=utf-8")
+        if self.path == "/style.css":
+            return self.reply(200, (ROOT / "style.css").read_bytes(), "text/css; charset=utf-8")
+        if self.path == "/health":
+            return self.reply(200, {"ok": True})
+        self.reply(404, {"error": "Topilmadi"})
+
+    def _readonly(self):
+        connection = core.conn()
+        connection.execute("PRAGMA query_only=ON")
+        connection.execute("BEGIN")
+        return closing(connection)
+
+    def _order_finance(self, payload, user):
+        with self._readonly() as connection:
+            order_id = core.num(payload.get("order"))
+            role = worker_access.role(connection, user["id"], ADMIN)
+            if role != "admin" and not (role == "operations" and operations.all_business(connection, user["id"])):
+                if role != "operations":
+                    raise PermissionError("Ruxsat yo‘q.")
+                operations.require_scope(
+                    connection, user["id"], "order_finance", operations.order_scope(connection, order_id)
+                )
+            return finance_admin.view(connection, order_id)
+
+    def _full_view(self, payload, user):
+        if payload.get("view") in ("excel", "partners"):
+            raise PermissionError("Faqat administrator.")
+        with self._readonly() as connection:
+            if not operations.all_business(connection, user["id"]):
+                raise PermissionError("Ruxsat o‘zgargan. Ilovani qayta oching.")
+            result = data(connection, payload.get("view"), payload.get("start"), payload.get("end"), light=True)
+            if payload.get("view") == "shop":
+                result.pop("managers", None)
+            return result
+
+    def _full_action(self, payload, user):
+        if payload.get("cmd") in OWNER_ONLY:
+            raise PermissionError("Faqat administrator.")
+        with core.tx() as connection:
+            if not operations.all_business(connection, user["id"]):
+                raise PermissionError("Ruxsat o‘zgargan.")
+            return action(connection, user, payload.get("cmd"), payload.get("args"), payload.get("requestId"))
+
+    def _route_full_business(self, payload, user):
+        allowed = (
+            "/api/view",
+            "/api/action",
+            "/api/analytics",
+            "/api/customer_check",
+            "/api/customer_check_send",
+        )
+        if self.path not in allowed:
+            raise PermissionError("Faqat administrator.")
+        routes = {"/api/view": self._full_view, "/api/action": self._full_action}
+        handler = routes.get(self.path)
+        if handler is None:
+            return None
+        return handler(payload, user)
+
+    def _operations_sales_view(self, connection, user, view_name):
+        profile = operations.global_right(connection, user["id"], "sales_read")
+        if view_name == "sale_returns" and "sales_manage" not in profile["rights"]:
+            raise PermissionError("Tahrirlashga ruxsat yo‘q.")
+        result = data(connection, view_name, light=True)
+        if isinstance(result, dict):
+            result["can_manage"] = "sales_manage" in profile["rights"]
+            if not result["can_manage"]:
+                result["stock"] = []
+        return result
+
+    def _operations_shop_view(self, connection, user):
+        profile = operations.global_right(connection, user["id"], "shop_read")
+        result = data(connection, "shop", light=True)
+        result.pop("managers", None)
+        result["can_manage"] = "shop_manage" in profile["rights"]
+        if not result["can_manage"]:
+            result["available"] = []
+        return result
+
+    def _operations_profit_view(self, connection, user, payload):
+        profile = operations.checked(connection, user["id"], "profit_read")
+        report = profit_report(connection, payload.get("start"), payload.get("end"))
+        groups = [group for group in report["companies"] if group["id"] in profile["companies"]]
+        # No customer names in a scoped profit report.
+        for group in groups:
+            for item in group["results"]:
+                item.pop("name", None)
+        return {
+            "start": report["start"],
+            "end": report["end"],
+            "today": report["today"],
+            "companies": groups,
+            "profit": sum(group["profit"] or 0 for group in groups)
+            if any(group["settled"] for group in groups)
+            else None,
+        }
+
+    def _operations_view(self, connection, user, payload):
+        view_name = payload.get("view")
+        if view_name in ("export_sales", "sale_returns"):
+            return self._operations_sales_view(connection, user, view_name)
+        if view_name == "shop":
+            return self._operations_shop_view(connection, user)
+        if view_name == "profit":
+            return self._operations_profit_view(connection, user, payload)
+        return operations.view(connection, user["id"], view_name)
+
+    def _operations_action(self, connection, user, payload):
+        command = payload.get("cmd")
+        if command in ("pick", "staff_expense"):
+            runner = operations.pick if command == "pick" else operations.staff_expense
+            return runner(connection, user["id"], payload.get("args"), payload.get("requestId"))
+        operations.authorize_action(connection, user["id"], command, payload.get("args"))
+        return action(connection, user, command, payload.get("args"), payload.get("requestId"))
+
+    def _route_operations(self, payload, user):
+        if self.path == "/api/analytics":
+            with self._readonly() as connection:
+                return worker_access.search(connection, user["id"], ADMIN, payload.get("filters"))
+        if self.path == "/api/view":
+            with self._readonly() as connection:
+                if worker_access.role(connection, user["id"], ADMIN) != "operations":
+                    raise PermissionError("Ruxsat yopilgan.")
+                return self._operations_view(connection, user, payload)
+        if self.path == "/api/action":
+            with core.tx() as connection:
+                if worker_access.role(connection, user["id"], ADMIN) != "operations":
+                    raise PermissionError("Ruxsat yopilgan.")
+                return self._operations_action(connection, user, payload)
+        raise PermissionError("Bu amalga ruxsat yo‘q.")
+
+    def _route_manager(self, payload, user):
+        if self.path == "/api/view" and payload.get("view") == "shop":
+            with self._readonly() as connection:
+                if worker_access.role(connection, user["id"], ADMIN) != "manager":
+                    raise PermissionError("Ruxsat yopilgan.")
+                return {**release.manager_view(connection), "credit_customers": shop_credit.view(connection, False)}
+        if self.path == "/api/action" and payload.get("cmd") in ("shop_sell", "shop_credit_sell"):
+            args = payload.get("args")
+            if not isinstance(args, list) or len(args) != 5:
+                raise ValueError("Ma’lumot noto‘g‘ri.")
+            args = list(args)
+            if payload["cmd"] == "shop_sell":
+                args[3] = "0"
+            with core.tx() as connection:
+                if worker_access.role(connection, user["id"], ADMIN) != "manager":
+                    raise PermissionError("Ruxsat yopilgan.")
+                return action(connection, user, payload["cmd"], args, payload.get("requestId"))
+        raise PermissionError("Faqat do‘kon sotuvlari.")
+
+    def _require_staff_area(self, role):
+        analytics_ok = role == "analytics" and self.path == "/api/analytics"
+        check_paths = ("/api/customer_check", "/api/customer_check_send")
+        check_ok = role in ("business", "sales_delegate") and self.path in check_paths
+        if role != "admin" and not analytics_ok and not check_ok:
+            raise PermissionError("Bu bo‘limga ruxsat yo‘q.")
+
+    def _operations_staff(self, payload, user, role):
+        if role != "admin":
+            raise PermissionError("Faqat administrator.")
+        if payload.get("op") == "list":
+            with closing(core.conn()) as connection:
+                return {
+                    "staff": operations.list_staff(connection),
+                    "companies": [dict(row) for row in core.rows(connection, "SELECT id,name FROM companies")],
+                }
+        if payload.get("op") == "save":
+            with core.tx() as connection:
+                return operations.grant(connection, user["id"], ADMIN, payload)
+        raise ValueError("Amal noma’lum.")
+
+    def _analytics_staff(self, payload, user, role):
+        if payload.get("op") == "list":
+            with closing(core.conn()) as connection:
+                return worker_access.list_staff(connection)
+        if payload.get("op") == "save":
+            with core.tx() as connection:
+                return worker_access.change(connection, user["id"], payload, ADMIN)
+        raise ValueError("Amal noma’lum.")
+
+    def _customer_check(self, payload, user, role):
+        with self._readonly() as connection:
+            if role == "business" and not operations.all_business(connection, user["id"]):
+                raise PermissionError("Ruxsat o‘zgargan.")
+            if role == "sales_delegate":
+                operations.global_right(connection, user["id"], "sales_manage")
+            statement = (
+                customer_v2.get_check(connection, payload.get("customer"), payload["check"])
+                if payload.get("check")
+                else customer_v2.statement(connection, payload.get("customer"), payload.get("start"))
+            )
+        statement = receipt_png.public_view(statement)
+        digest = hashlib.sha256(json.dumps(statement, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        if self.path.endswith("_send"):
+            if payload.get("digest") != digest:
+                raise ValueError("Hisob o‘zgargan. Chekni qayta oching.")
+            return {"pages": receipt_png.send_to_admin(TOKEN, user["id"], statement)}
+        return {**statement, "digest": digest}
+
+    def _analytics_search(self, payload, user, role):
+        with self._readonly() as connection:
+            return worker_access.search(connection, user["id"], ADMIN, payload.get("filters"))
+
+    def _admin_view(self, payload, user, role):
+        with self._readonly() as connection:
+            return data(connection, payload.get("view"), payload.get("start"), payload.get("end"), light=True)
+
+    def _admin_action(self, payload, user, role):
+        with core.tx() as connection:
+            return action(connection, user, payload.get("cmd"), payload.get("args"), payload.get("requestId"))
+
+    def _route_post(self, payload, user, role, full):
+        path = self.path
+        check_paths = ("/api/customer_check", "/api/customer_check_send")
+        if path == "/api/access":
+            return {"role": "business" if full else role, "uid": user["id"]}
+        if path == "/api/order_finance":
+            return self._order_finance(payload, user)
+        if full:
+            routed = self._route_full_business(payload, user)
+            if path in ("/api/view", "/api/action"):
+                return routed
+            if path in check_paths:
+                role = "business"
+        if role == "operations" and path in check_paths:
+            with closing(core.conn()) as connection:
+                connection.execute("PRAGMA query_only=ON")
+                operations.global_right(connection, user["id"], "sales_manage")
+            role = "sales_delegate"
+        if role == "operations":
+            return self._route_operations(payload, user)
+        if role == "manager":
+            return self._route_manager(payload, user)
+        self._require_staff_area(role)
+        routes = {
+            "/api/operations_staff": self._operations_staff,
+            "/api/analytics_staff": self._analytics_staff,
+            "/api/customer_check": self._customer_check,
+            "/api/customer_check_send": self._customer_check,
+            "/api/analytics": self._analytics_search,
+            "/api/view": self._admin_view,
+        }
+        return routes.get(path, self._admin_action)(payload, user, role)
+
     def do_POST(self):
         try:
-            if self.path not in ('/api/view','/api/action','/api/customer_check','/api/customer_check_send','/api/analytics','/api/access','/api/analytics_staff','/api/operations_staff','/api/order_finance'):return self.reply(404,{'error':'Topilmadi'})
-            if self.headers.get('Origin')!=ORIGIN:raise PermissionError('Ilovani Telegramdan oching.')
-            n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=32000:raise ValueError('So‘rov hajmi noto‘g‘ri.')
+            if self.path not in (
+                "/api/view",
+                "/api/action",
+                "/api/customer_check",
+                "/api/customer_check_send",
+                "/api/analytics",
+                "/api/access",
+                "/api/analytics_staff",
+                "/api/operations_staff",
+                "/api/order_finance",
+            ):
+                return self.reply(404, {"error": "Topilmadi"})
+            if self.headers.get("Origin") != ORIGIN:
+                raise PermissionError("Ilovani Telegramdan oching.")
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 32000:
+                raise ValueError("So‘rov hajmi noto‘g‘ri.")
             self.connection.settimeout(10)
-            d=json.loads(self.rfile.read(n));u=verify(d.get('initData'),TOKEN)
-            with closing(C.conn()) as c:
-                c.execute('PRAGMA query_only=ON');role=WA.role(c,u['id'],ADMIN)
-                full=role=='operations' and O.all_business(c,u['id'])
-            if self.path=='/api/access':return self.reply(200,{'data':{'role':'business' if full else role,'uid':u['id']}})
-            if self.path=='/api/order_finance':
-                with closing(C.conn()) as c:
-                    c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-                    o=C.num(d.get('order'));r=WA.role(c,u['id'],ADMIN)
-                    if r!='admin' and not (r=='operations' and O.all_business(c,u['id'])):
-                        if r!='operations':raise PermissionError('Ruxsat yo‘q.')
-                        O.require_scope(c,u['id'],'order_finance',O.order_scope(c,o))
-                    result=F.view(c,o)
-                return self.reply(200,{'data':result})
-            if full:
-                if self.path not in ('/api/view','/api/action','/api/analytics','/api/customer_check','/api/customer_check_send'):raise PermissionError('Faqat administrator.')
-                if self.path=='/api/view':
-                    if d.get('view') in ('excel','partners'):raise PermissionError('Faqat administrator.')
-                    with closing(C.conn()) as c:
-                        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-                        if not O.all_business(c,u['id']):raise PermissionError('Ruxsat o‘zgargan. Ilovani qayta oching.')
-                        result=data(c,d.get('view'),d.get('start'),d.get('end'),light=True)
-                        if d.get('view')=='shop':result.pop('managers',None)
-                    return self.reply(200,{'data':result})
-                if self.path=='/api/action':
-                    if d.get('cmd') in OWNER_ONLY:raise PermissionError('Faqat administrator.')
-                    with C.tx() as c:
-                        if not O.all_business(c,u['id']):raise PermissionError('Ruxsat o‘zgargan.')
-                        result=action(c,u,d.get('cmd'),d.get('args'),d.get('requestId'))
-                    return self.reply(200,{'data':result})
-                if self.path in ('/api/customer_check','/api/customer_check_send'):
-                    # Keep normal authenticated check workflow; check again in the read snapshot below.
-                    role='business'
+            payload = json.loads(self.rfile.read(length))
+            user = verify(payload.get("initData"), TOKEN)
+            with closing(core.conn()) as connection:
+                connection.execute("PRAGMA query_only=ON")
+                role = worker_access.role(connection, user["id"], ADMIN)
+                full = role == "operations" and operations.all_business(connection, user["id"])
+            self.reply(200, {"data": self._route_post(payload, user, role, full)})
+        except PermissionError as error:
+            self.reply(403, {"error": str(error)})
+        except (ValueError, TypeError, KeyError, AttributeError, sqlite3.IntegrityError) as error:
+            self.reply(400, {"error": str(error) if isinstance(error, ValueError) else "Ma’lumotni tekshiring."})
+        except Exception as error:
+            logging.error("Mini App error: %s", type(error).__name__)
+            self.reply(500, {"error": "Server xatosi. Keyinroq qayta urinib ko‘ring."})
 
-            if role=='operations' and self.path in ('/api/customer_check','/api/customer_check_send'):
-                with closing(C.conn()) as c:
-                    c.execute('PRAGMA query_only=ON');O.global_right(c,u['id'],'sales_manage')
-                role='sales_delegate'
-            if role=='operations':
-                if self.path=='/api/analytics':
-                    with closing(C.conn()) as c:
-                        c.execute('PRAGMA query_only=ON');c.execute('BEGIN');result=WA.search(c,u['id'],ADMIN,d.get('filters'))
-                elif self.path=='/api/view':
-                    with closing(C.conn()) as c:
-                        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-                        if WA.role(c,u['id'],ADMIN)!='operations':raise PermissionError('Ruxsat yopilgan.')
-                        v=d.get('view')
-                        if v in ('export_sales','sale_returns'):
-                            profile=O.global_right(c,u['id'],'sales_read')
-                            if v=='sale_returns' and 'sales_manage' not in profile['rights']:raise PermissionError('Tahrirlashga ruxsat yo‘q.')
-                            result=data(c,v,light=True)
-                            if isinstance(result,dict):
-                                result['can_manage']='sales_manage' in profile['rights']
-                                if not result['can_manage']:result['stock']=[]
-                        elif v=='shop':
-                            profile=O.global_right(c,u['id'],'shop_read');result=data(c,v,light=True);result.pop('managers',None);result['can_manage']='shop_manage' in profile['rights']
-                            if not result['can_manage']:result['available']=[]
-                        elif v=='profit':
-                            profile=O.checked(c,u['id'],'profit_read');report=profit_report(c,d.get('start'),d.get('end'));groups=[g for g in report['companies'] if g['id'] in profile['companies']]
-                            # No customer names in a scoped profit report.
-                            for g in groups:
-                                for item in g['results']:item.pop('name',None)
-                            result={'start':report['start'],'end':report['end'],'today':report['today'],'companies':groups,'profit':sum(g['profit'] or 0 for g in groups) if any(g['settled'] for g in groups) else None}
-                        else:result=O.view(c,u['id'],v)
-                elif self.path=='/api/action':
-                    with C.tx() as c:
-                        if WA.role(c,u['id'],ADMIN)!='operations':raise PermissionError('Ruxsat yopilgan.')
-                        if d.get('cmd') in ('pick','staff_expense'):
-                            result=(O.pick if d['cmd']=='pick' else O.staff_expense)(c,u['id'],d.get('args'),d.get('requestId'))
-                        else:
-                            O.authorize_action(c,u['id'],d.get('cmd'),d.get('args'))
-                            result=action(c,u,d.get('cmd'),d.get('args'),d.get('requestId'))
-                else:raise PermissionError('Bu amalga ruxsat yo‘q.')
-                return self.reply(200,{'data':result})
-            if role=='manager':
-                if self.path=='/api/view' and d.get('view')=='shop':
-                    with closing(C.conn()) as c:
-                        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-                        if WA.role(c,u['id'],ADMIN)!='manager':raise PermissionError('Ruxsat yopilgan.')
-                        result={**R.manager_view(c),'credit_customers':SC.view(c,False)}
-                elif self.path=='/api/action' and d.get('cmd') in ('shop_sell','shop_credit_sell'):
-                    args=d.get('args')
-                    if not isinstance(args,list) or len(args)!=5:raise ValueError('Ma’lumot noto‘g‘ri.')
-                    args=list(args)
-                    if d['cmd']=='shop_sell':args[3]='0'
-                    with C.tx() as c:
-                        if WA.role(c,u['id'],ADMIN)!='manager':raise PermissionError('Ruxsat yopilgan.')
-                        result=action(c,u,d['cmd'],args,d.get('requestId'))
-                else:raise PermissionError('Faqat do‘kon sotuvlari.')
-                return self.reply(200,{'data':result})
-            if role!='admin' and not (role=='analytics' and self.path=='/api/analytics') and not (role in ('business','sales_delegate') and self.path in ('/api/customer_check','/api/customer_check_send')):raise PermissionError('Bu bo‘limga ruxsat yo‘q.')
-            if self.path=='/api/operations_staff':
-                if role!='admin':raise PermissionError('Faqat administrator.')
-                if d.get('op')=='list':
-                    with closing(C.conn()) as c:result={'staff':O.list_staff(c),'companies':[dict(x) for x in C.rows(c,'SELECT id,name FROM companies')]}
-                elif d.get('op')=='save':
-                    with C.tx() as c:result=O.grant(c,u['id'],ADMIN,d)
-                else:raise ValueError('Amal noma’lum.')
-                return self.reply(200,{'data':result})
-            if self.path=='/api/analytics_staff':
-                if d.get('op')=='list':
-                    with closing(C.conn()) as c:result=WA.list_staff(c)
-                elif d.get('op')=='save':
-                    with C.tx() as c:result=WA.change(c,u['id'],d,ADMIN)
-                else:raise ValueError('Amal noma’lum.')
-                return self.reply(200,{'data':result})
-            if self.path in ('/api/customer_check','/api/customer_check_send'):
-                with closing(C.conn()) as c:
-                    c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-                    if role=='business' and not O.all_business(c,u['id']):raise PermissionError('Ruxsat o‘zgargan.')
-                    if role=='sales_delegate':O.global_right(c,u['id'],'sales_manage')
-                    s=V.get_check(c,d.get('customer'),d['check']) if d.get('check') else V.statement(c,d.get('customer'),d.get('start'))
-                s=P.public_view(s)
-                digest=hashlib.sha256(json.dumps(s,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-                if self.path.endswith('_send'):
-                    if d.get('digest')!=digest:raise ValueError('Hisob o‘zgargan. Chekni qayta oching.')
-                    result={'pages':P.send_to_admin(TOKEN,u['id'],s)}
-                else:result={**s,'digest':digest}
-            elif self.path=='/api/analytics':
-                with closing(C.conn()) as c:
-                    c.execute('PRAGMA query_only=ON');c.execute('BEGIN');result=WA.search(c,u['id'],ADMIN,d.get('filters'))
-            elif self.path=='/api/view':
-                with closing(C.conn()) as c:
-                    c.execute('PRAGMA query_only=ON');c.execute('BEGIN');result=data(c,d.get('view'),d.get('start'),d.get('end'),light=True)
-            else:
-                with C.tx() as c:result=action(c,u,d.get('cmd'),d.get('args'),d.get('requestId'))
-            self.reply(200,{'data':result})
-        except PermissionError as e:self.reply(403,{'error':str(e)})
-        except (ValueError,TypeError,KeyError,AttributeError,sqlite3.IntegrityError) as e:self.reply(400,{'error':str(e) if isinstance(e,ValueError) else 'Ma’lumotni tekshiring.'})
-        except Exception as e:
-            logging.error('Mini App error: %s',type(e).__name__);self.reply(500,{'error':'Server xatosi. Keyinroq qayta urinib ko‘ring.'})
 
-if __name__=='__main__':
-    if not TOKEN or not ADMIN or not C.DB.is_file():raise SystemExit('Bot konfiguratsiyasi yoki baza topilmadi.')
-    with closing(C.conn()) as c:c.execute('SELECT id FROM companies LIMIT 1').fetchone()
-    MiniServer(('127.0.0.1',8765),Handler).serve_forever()
+if __name__ == "__main__":
+    if not TOKEN or not ADMIN or not core.DB.is_file():
+        raise SystemExit("Bot konfiguratsiyasi yoki baza topilmadi.")
+    with closing(core.conn()) as connection:
+        core.ensure_schema(connection)
+        connection.commit()
+        connection.execute("SELECT id FROM companies LIMIT 1").fetchone()
+    MiniServer(("127.0.0.1", 8765), Handler).serve_forever()

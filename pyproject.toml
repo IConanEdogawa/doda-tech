@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+# E501: SQL and prompt literals are kept intact and can exceed 120 characters.
+# E402: cloud_preview sets DODA_DATA before importing core.
+# E731/E741: existing short names and local lambdas are left in place.
+ignore = ["E501", "E402", "E731", "E741"]

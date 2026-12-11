@@ -1,0 +1,28 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [bot, excel, miniapp]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Ruff
+        run: |
+          ruff check ${{ matrix.folder }}
+          ruff format --check ${{ matrix.folder }}
+      - name: Pytest
+        env:
+          PYTHONPATH: ${{ matrix.folder == 'miniapp' && 'bot' || '' }}
+        run: python -m pytest ${{ matrix.folder }}
