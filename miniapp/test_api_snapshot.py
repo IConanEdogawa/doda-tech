@@ -246,6 +246,35 @@ class ApiSnapshot(unittest.TestCase):
             self.assertEqual(body["body"]["data"]["role"], expected[name], name)
             self.assertEqual(body["body"]["data"]["uid"], uid)
 
+    def test_z_request_id_rejects_different_payload(self):
+        request_id = "00000000-0000-0000-0000-000000000001"
+        args = ["ETY GLOBAL", "Ali", "Test expense", "100", "personal", "2026-11-15"]
+        with core.tx() as connection:
+            result = miniapp.action(connection, {"id": ADMIN, "first_name": "Test"}, "expense", args, request_id)
+        self.assertIn("id", result)
+        with core.tx() as connection:
+            self.assertEqual(
+                miniapp.action(connection, {"id": ADMIN, "first_name": "Test"}, "expense", args, request_id),
+                {"saved": True, "duplicate": True},
+            )
+        changed_args = [*args]
+        changed_args[2] = "Different expense"
+        with self.assertRaisesRegex(ValueError, "Amal ID boshqa ma’lumot bilan ishlatilgan"):
+            with core.tx() as connection:
+                miniapp.action(connection, {"id": ADMIN, "first_name": "Test"}, "expense", changed_args, request_id)
+        with core.conn() as connection:
+            count = connection.execute(
+                "SELECT COUNT(*) FROM expenses WHERE description IN (?,?)", (args[2], changed_args[2])
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_partners_view_is_admin_only(self):
+        admin = self.request("POST", "/api/view", ADMIN, {"view": "partners"})
+        self.assertEqual(admin["status"], 200)
+        self.assertEqual(admin["body"]["data"]["results"], [])
+        worker = self.request("POST", "/api/view", 202, {"view": "partners"})
+        self.assertEqual(worker["status"], 403)
+
     def test_read_endpoints_snapshot(self):
         got = self.collect()
         if os.environ.get("DODA_RECORD_SNAPSHOTS") == "1":

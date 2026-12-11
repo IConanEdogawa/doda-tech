@@ -48,9 +48,73 @@
       },
       "analytics_query": {
         "body": {
-          "error": "Server xatosi. Keyinroq qayta urinib ko‘ring."
+          "data": {
+            "groups": [
+              {
+                "buy": {
+                  "count": 1,
+                  "latest": 1000000.0,
+                  "max": 1000000.0,
+                  "min": 1000000.0
+                },
+                "count": 2,
+                "cpu": "R7",
+                "display": "",
+                "gpu": "",
+                "model": "HP Victus",
+                "ram": "",
+                "records": [
+                  {
+                    "buy_krw": null,
+                    "company": "ETY GLOBAL",
+                    "cpu": "R7",
+                    "customer": "Abu",
+                    "date": "2026-11-03",
+                    "display": "",
+                    "gpu": "",
+                    "kind": "sell",
+                    "model": "HP Victus",
+                    "note": "",
+                    "qty": 1,
+                    "ram": "",
+                    "sell_usd": 850.0,
+                    "source": "Bot sotuv",
+                    "ssd": "",
+                    "store": null
+                  },
+                  {
+                    "buy_krw": 1000000.0,
+                    "company": "ETY GLOBAL",
+                    "cpu": "R7",
+                    "customer": null,
+                    "date": "2026-11-01T15:04:05+09:00",
+                    "display": "",
+                    "gpu": "",
+                    "kind": "buy",
+                    "model": "HP Victus",
+                    "note": "",
+                    "qty": 2,
+                    "ram": "",
+                    "sell_usd": null,
+                    "source": "Bot xarid",
+                    "ssd": "",
+                    "store": "Coupang"
+                  }
+                ],
+                "sell": {
+                  "count": 1,
+                  "latest": 850.0,
+                  "max": 850.0,
+                  "min": 850.0
+                },
+                "ssd": ""
+              }
+            ],
+            "prompt": false,
+            "total": 1
+          }
         },
-        "status": 500
+        "status": 200
       },
       "analytics_staff": {
         "body": {
@@ -542,9 +606,38 @@
         },
         "partners": {
           "body": {
-            "error": "Sherik ulushlari o‘chirilgan. Foyda / zarar bo‘limidan foydalaning."
+            "data": {
+              "companies": [
+                {
+                  "id": 1,
+                  "name": "ETY GLOBAL",
+                  "shares": []
+                },
+                {
+                  "id": 2,
+                  "name": "KORUZ HOLDING",
+                  "shares": []
+                },
+                {
+                  "id": 3,
+                  "name": "BM HOLDING",
+                  "shares": []
+                },
+                {
+                  "id": 4,
+                  "name": "MK HOLDING",
+                  "shares": []
+                },
+                {
+                  "id": 5,
+                  "name": "SOMOK",
+                  "shares": []
+                }
+              ],
+              "results": []
+            }
           },
-          "status": 400
+          "status": 200
         },
         "pickup": {
           "body": {
@@ -770,9 +863,73 @@
       },
       "analytics_query": {
         "body": {
-          "error": "Server xatosi. Keyinroq qayta urinib ko‘ring."
+          "data": {
+            "groups": [
+              {
+                "buy": {
+                  "count": 1,
+                  "latest": 1000000.0,
+                  "max": 1000000.0,
+                  "min": 1000000.0
+                },
+                "count": 2,
+                "cpu": "R7",
+                "display": "",
+                "gpu": "",
+                "model": "HP Victus",
+                "ram": "",
+                "records": [
+                  {
+                    "buy_krw": null,
+                    "company": null,
+                    "cpu": "R7",
+                    "customer": "Abu",
+                    "date": "2026-11-03",
+                    "display": "",
+                    "gpu": "",
+                    "kind": "sell",
+                    "model": "HP Victus",
+                    "note": "",
+                    "qty": 1,
+                    "ram": "",
+                    "sell_usd": 850.0,
+                    "source": "Bot sotuv",
+                    "ssd": "",
+                    "store": null
+                  },
+                  {
+                    "buy_krw": 1000000.0,
+                    "company": null,
+                    "cpu": "R7",
+                    "customer": null,
+                    "date": "2026-11-01T15:04:05+09:00",
+                    "display": "",
+                    "gpu": "",
+                    "kind": "buy",
+                    "model": "HP Victus",
+                    "note": "",
+                    "qty": 2,
+                    "ram": "",
+                    "sell_usd": null,
+                    "source": "Bot xarid",
+                    "ssd": "",
+                    "store": "Coupang"
+                  }
+                ],
+                "sell": {
+                  "count": 1,
+                  "latest": 850.0,
+                  "max": 850.0,
+                  "min": 850.0
+                },
+                "ssd": ""
+              }
+            ],
+            "prompt": false,
+            "total": 1
+          }
         },
-        "status": 500
+        "status": 200
       },
       "analytics_staff": {
         "body": {
@@ -794,7 +951,7 @@
       },
       "order_finance": {
         "body": {
-          "error": "Ruxsat yo‘q."
+          "error": "Faqat do‘kon sotuvlari."
         },
         "status": 403
       },
@@ -931,9 +1088,73 @@
       },
       "analytics_query": {
         "body": {
-          "error": "Server xatosi. Keyinroq qayta urinib ko‘ring."
+          "data": {
+            "groups": [
+              {
+                "buy": {
+                  "count": 1,
+                  "latest": 1000000.0,
+                  "max": 1000000.0,
+                  "min": 1000000.0
+                },
+                "count": 2,
+                "cpu": "R7",
+                "display": "",
+                "gpu": "",
+                "model": "HP Victus",
+                "ram": "",
+                "records": [
+                  {
+                    "buy_krw": null,
+                    "company": null,
+                    "cpu": "R7",
+                    "customer": null,
+                    "date": "2026-11-03",
+                    "display": "",
+                    "gpu": "",
+                    "kind": "sell",
+                    "model": "HP Victus",
+                    "note": "",
+                    "qty": 1,
+                    "ram": "",
+                    "sell_usd": 850.0,
+                    "source": "Bot sotuv",
+                    "ssd": "",
+                    "store": null
+                  },
+                  {
+                    "buy_krw": 1000000.0,
+                    "company": null,
+                    "cpu": "R7",
+                    "customer": null,
+                    "date": "2026-11-01T15:04:05+09:00",
+                    "display": "",
+                    "gpu": "",
+                    "kind": "buy",
+                    "model": "HP Victus",
+                    "note": "",
+                    "qty": 2,
+                    "ram": "",
+                    "sell_usd": null,
+                    "source": "Bot xarid",
+                    "ssd": "",
+                    "store": "Coupang"
+                  }
+                ],
+                "sell": {
+                  "count": 1,
+                  "latest": 850.0,
+                  "max": 850.0,
+                  "min": 850.0
+                },
+                "ssd": ""
+              }
+            ],
+            "prompt": false,
+            "total": 1
+          }
         },
-        "status": 500
+        "status": 200
       },
       "analytics_staff": {
         "body": {
@@ -1347,9 +1568,38 @@
         },
         "partners": {
           "body": {
-            "error": "Faqat administrator."
+            "data": {
+              "companies": [
+                {
+                  "id": 1,
+                  "name": "ETY GLOBAL",
+                  "shares": []
+                },
+                {
+                  "id": 2,
+                  "name": "KORUZ HOLDING",
+                  "shares": []
+                },
+                {
+                  "id": 3,
+                  "name": "BM HOLDING",
+                  "shares": []
+                },
+                {
+                  "id": 4,
+                  "name": "MK HOLDING",
+                  "shares": []
+                },
+                {
+                  "id": 5,
+                  "name": "SOMOK",
+                  "shares": []
+                }
+              ],
+              "results": []
+            }
           },
-          "status": 403
+          "status": 200
         },
         "pickup": {
           "body": {
@@ -1588,7 +1838,7 @@
       },
       "order_finance": {
         "body": {
-          "error": "Ruxsat yo‘q."
+          "error": "Faqat do‘kon sotuvlari."
         },
         "status": 403
       },

@@ -305,7 +305,7 @@ def data(c, view, start=None, end=None, light=False):
     if view == "profit":
         return profit_report(c, start, end)
     if view == "partners":
-        raise ValueError("Sherik ulushlari o‘chirilgan. Foyda / zarar bo‘limidan foydalaning.")
+        return release.partners(c)
     if view == "shop":
         return {
             **release.shop_view(c),
@@ -634,8 +634,14 @@ def action(connection, user, command, args, request_id):
     if not isinstance(request_id, str) or not re.fullmatch("[a-f0-9-]{36}", request_id):
         raise ValueError("Amal ID noto‘g‘ri.")
     ref = f"mini:{user['id']}:{request_id}"
-    if connection.execute("SELECT 1 FROM audit WHERE ref=?", (ref,)).fetchone():
+    digest = hashlib.sha256(json.dumps([command, args], ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+    existing = connection.execute("SELECT digest FROM miniapp_requests WHERE ref=?", (ref,)).fetchone()
+    if existing:
+        if existing["digest"] != digest:
+            raise ValueError("Amal ID boshqa ma’lumot bilan ishlatilgan. Yangi ID yarating.")
         return {"saved": True, "duplicate": True}
+    if connection.execute("SELECT 1 FROM audit WHERE ref=?", (ref,)).fetchone():
+        raise ValueError("Amal ID avval ishlatilgan. Yangi ID yarating.")
     registered = connection.execute("SELECT name FROM staff WHERE uid=?", (user["id"],)).fetchone()
     delegated = operations.get(connection, user["id"]) if user["id"] != ADMIN else None
     worker = (
@@ -649,6 +655,7 @@ def action(connection, user, command, args, request_id):
     if details:
         audit_text += " " + json.dumps(details, ensure_ascii=False)
     core.audit(connection, user["id"], audit_text, ref)
+    connection.execute("INSERT INTO miniapp_requests(ref,digest) VALUES(?,?)", (ref, digest))
     return {"saved": True, "id": saved_id}
 
 
@@ -718,14 +725,14 @@ class Handler(BaseHTTPRequestHandler):
             role = worker_access.role(connection, user["id"], ADMIN)
             if role != "admin" and not (role == "operations" and operations.all_business(connection, user["id"])):
                 if role != "operations":
-                    raise PermissionError("Ruxsat yo‘q.")
+                    raise PermissionError("Faqat do‘kon sotuvlari.")
                 operations.require_scope(
                     connection, user["id"], "order_finance", operations.order_scope(connection, order_id)
                 )
             return finance_admin.view(connection, order_id)
 
     def _full_view(self, payload, user):
-        if payload.get("view") in ("excel", "partners"):
+        if payload.get("view") == "excel":
             raise PermissionError("Faqat administrator.")
         with self._readonly() as connection:
             if not operations.all_business(connection, user["id"]):

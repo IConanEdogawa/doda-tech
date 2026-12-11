@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS staff(uid INTEGER PRIMARY KEY,name TEXT NOT NULL,righ
 CREATE TABLE IF NOT EXISTS pickup_events(id INTEGER PRIMARY KEY,lot INTEGER NOT NULL REFERENCES lots,qty INTEGER NOT NULL CHECK(qty>0),actor TEXT NOT NULL,worker TEXT NOT NULL,dt TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS account_owners(store TEXT NOT NULL,account TEXT NOT NULL,owner TEXT NOT NULL,PRIMARY KEY(store,account));
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,dt TEXT NOT NULL,ref TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS miniapp_requests(ref TEXT PRIMARY KEY,digest TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS image_hashes(hash TEXT PRIMARY KEY,ref TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 """
@@ -148,6 +149,8 @@ def conn():
     ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
     c = sqlite3.connect(DB, timeout=20)
     c.row_factory = sqlite3.Row
+    c.execute("PRAGMA busy_timeout=20000")
+    c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA foreign_keys=ON")
     return c
 
@@ -642,6 +645,15 @@ def purchase(c, d, hashes=()):
         parsed.append((model, *specs, q, cost))
     if sum(x[-1] for x in parsed) != charge:
         raise ValueError("Mahsulot summalari karta to‘loviga teng emas.")
+    grouped = {}
+    for item in parsed:
+        key = item[:-2]
+        if key in grouped:
+            previous = grouped[key]
+            grouped[key] = (*key, previous[-2] + item[-2], previous[-1] + item[-1])
+        else:
+            grouped[key] = item
+    parsed = list(grouped.values())
     for h in hashes:
         if c.execute("SELECT 1 FROM image_hashes WHERE hash=?", (h,)).fetchone():
             raise ValueError("Takroriy chek.")

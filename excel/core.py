@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS staff(uid INTEGER PRIMARY KEY,name TEXT NOT NULL,righ
 CREATE TABLE IF NOT EXISTS pickup_events(id INTEGER PRIMARY KEY,lot INTEGER NOT NULL REFERENCES lots,qty INTEGER NOT NULL CHECK(qty>0),actor TEXT NOT NULL,worker TEXT NOT NULL,dt TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS account_owners(store TEXT NOT NULL,account TEXT NOT NULL,owner TEXT NOT NULL,PRIMARY KEY(store,account));
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,dt TEXT NOT NULL,ref TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS miniapp_requests(ref TEXT PRIMARY KEY,digest TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS image_hashes(hash TEXT PRIMARY KEY,ref TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 """
@@ -148,6 +149,8 @@ def conn():
     ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
     c = sqlite3.connect(DB, timeout=20)
     c.row_factory = sqlite3.Row
+    c.execute("PRAGMA busy_timeout=20000")
+    c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA foreign_keys=ON")
     return c
 
@@ -355,6 +358,7 @@ def card_candidates(c, d):
 
     p = []
     masks = []
+    bare_tails = []
     for key in ("prefix", "suffix", "last4_pattern", "card_number"):
         z = tidy(d.get(key))
         if not z:
@@ -369,6 +373,8 @@ def card_candidates(c, d):
                 masks.append(z[-4:])
         elif key == "prefix" and re.fullmatch(r"\d{4,8}\**", z):
             p.append(z.rstrip("*"))
+        elif key in ("suffix", "last4_pattern") and re.fullmatch(r"\d{3}", z):
+            bare_tails.append(z)
         elif key in ("suffix", "last4_pattern") and re.fullmatch(r"[0-9*]{3,4}", z):
             masks.append(z.rjust(4, "*"))
         elif key in ("suffix", "last4_pattern") and re.fullmatch(r"\*+[0-9*]{4}", z):
@@ -380,19 +386,35 @@ def card_candidates(c, d):
     if any(not (x.startswith(y) or y.startswith(x)) for x in p for y in p):
         raise ValueError("Karta boshi bir-biriga mos emas.")
     lead = max(p, key=len, default="")
-    pattern = "".join(next((m[i] for m in masks if m[i] != "*"), "*") for i in range(4))
-    if any(any(x != "*" and y != "*" and x != y for x, y in zip(m, pattern)) for m in masks):
-        raise ValueError("Karta oxiri bir-biriga mos emas.")
+    pattern = "****"
+    for mask in masks:
+        if any(old != "*" and new != "*" and old != new for old, new in zip(pattern, mask)):
+            raise ValueError("Karta oxiri bir-biriga mos emas.")
+        pattern = "".join(new if new != "*" else old for old, new in zip(pattern, mask))
+    patterns = [pattern]
+    for tail in bare_tails:
+        patterns = list(
+            dict.fromkeys(
+                "".join(new if new != "*" else old for old, new in zip(existing, option))
+                for existing in patterns
+                for option in (tail + "*", "*" + tail)
+                if all(old == "*" or new == "*" or old == new for old, new in zip(existing, option))
+            )
+        )
+        if not patterns:
+            raise ValueError("Karta oxiri bir-biriga mos emas.")
     rr = rows(
         c,
         "SELECT k.*,b.bank,b.company,b.kind,co.name company_name FROM cards k JOIN banks b ON b.id=k.bank_id JOIN companies co ON co.id=b.company WHERE b.bank=? ORDER BY k.id",
         (b,),
     )
-    tail = sum(x.isdigit() for x in pattern)
+    tail = max((sum(x.isdigit() for x in value) for value in patterns), default=0)
     if not lead and tail < 3:
         raise ValueError("Karta raqami yetishmaydi.")
     base = [r for r in rr if r["prefix"].startswith(lead)]
-    exact = [r for r in base if all(x == "*" or x == y for x, y in zip(pattern, r["suffix"]))]
+    exact = [
+        r for r in base if any(all(x == "*" or x == y for x, y in zip(pattern, r["suffix"])) for pattern in patterns)
+    ]
     is_coupang = bool(d.get("store") and store(d["store"]) == "Coupang")
     if is_coupang:
         if len(lead) < 6:
@@ -403,11 +425,12 @@ def card_candidates(c, d):
         if len(exact) == 1 and tail >= 3:
             return exact, True
         if len(base) == 1:
-            return base, True
+            return base, False
         return base, False
     if not lead and tail < 4:
-        return exact, False
-    return exact, bool(
+        return exact or base, False
+    candidates = exact or base
+    return candidates, bool(exact) and (
         tail >= 3
         and len(lead) >= 6
         or tail == 4
@@ -577,6 +600,15 @@ def purchase(c, d, hashes=()):
         parsed.append((model, *specs, q, cost))
     if sum(x[-1] for x in parsed) != charge:
         raise ValueError("Mahsulot summalari karta to‘loviga teng emas.")
+    grouped = {}
+    for item in parsed:
+        key = item[:-2]
+        if key in grouped:
+            previous = grouped[key]
+            grouped[key] = (*key, previous[-2] + item[-2], previous[-1] + item[-1])
+        else:
+            grouped[key] = item
+    parsed = list(grouped.values())
     for h in hashes:
         if c.execute("SELECT 1 FROM image_hashes WHERE hash=?", (h,)).fetchone():
             raise ValueError("Takroriy chek.")
