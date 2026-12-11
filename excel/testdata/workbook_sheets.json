@@ -1,0 +1,815 @@
+{
+  "initial": [
+    {
+      "title": "BOSHLASH",
+      "headers": [
+        "DODA TECH BUSINESS — sinov versiyasi"
+      ]
+    },
+    {
+      "title": "K_Kompaniya",
+      "headers": [
+        "Nomi",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Bank hisobi",
+      "headers": [
+        "Kompaniya",
+        "Bank",
+        "Turi credit/debit",
+        "Limit KRW (debit 0)",
+        "Boshlang‘ich qarz yoki balans",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Karta",
+      "headers": [
+        "Bank ID",
+        "Egasi",
+        "Birinchi 8",
+        "Oxirgi 4",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Akkaunt egasi",
+      "headers": [
+        "Platforma",
+        "Akkaunt ID",
+        "Egasi",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xarid akkaunti",
+      "headers": [
+        "Platforma",
+        "Akkaunt (ixtiyoriy)",
+        "Oluvchi",
+        "Manzil",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xarid (bitta model)",
+      "headers": [
+        "Platforma",
+        "Buyurtma raqami",
+        "Sana",
+        "Karta ID",
+        "Akkaunt (ixtiyoriy)",
+        "Oluvchi",
+        "Manzil",
+        "Model",
+        "CPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Soni",
+        "Haqiqiy karta summasi KRW",
+        "Tarixiy 0/1",
+        "GPU",
+        "Operatsion tizim",
+        "Rang",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Yuk olish",
+      "headers": [
+        "Lot ID",
+        "Soni",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Yetib kelgan",
+      "headers": [
+        "Lot ID",
+        "Soni",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Bekor qilish",
+      "headers": [
+        "Lot ID",
+        "Soni",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Karta refund",
+      "headers": [
+        "Buyurtma ID",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Kredit to‘lovi",
+      "headers": [
+        "Bank ID",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Debit pul tashlash",
+      "headers": [
+        "Bank ID",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Sotuv",
+      "headers": [
+        "Mijoz",
+        "Model",
+        "Soni",
+        "Bir dona USD",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Lot bo‘yicha sotuv",
+      "headers": [
+        "Mijoz",
+        "Model",
+        "Soni",
+        "Bir dona USD",
+        "Sana",
+        "Lot ID lar (vergul)",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Mijoz qaytardi",
+      "headers": [
+        "Sotuv ID",
+        "Soni",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Mijoz to‘lovi",
+      "headers": [
+        "Mijoz",
+        "Summa USD",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xarajat",
+      "headers": [
+        "Kompaniya",
+        "Kim to‘ladi",
+        "Izoh",
+        "Summa KRW",
+        "Manba personal/company",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xodimga qaytarish",
+      "headers": [
+        "Kompaniya",
+        "Kimga",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Kompaniyaga to‘lov",
+      "headers": [
+        "Kompaniya",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Seriya raqam",
+      "headers": [
+        "Lot ID",
+        "Seriya",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xodim ruxsati",
+      "headers": [
+        "Telegram ID",
+        "Ism",
+        "Ruxsatlar vergul bilan",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Mijozga o‘tkazish",
+      "headers": [
+        "Sotuv ID",
+        "Soni",
+        "Yangi mijoz",
+        "Bir dona USD",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    }
+  ],
+  "refresh": [
+    {
+      "title": "BOSHLASH",
+      "headers": [
+        "DODA TECH BUSINESS — sinov versiyasi"
+      ]
+    },
+    {
+      "title": "K_Kompaniya",
+      "headers": [
+        "Nomi",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Bank hisobi",
+      "headers": [
+        "Kompaniya",
+        "Bank",
+        "Turi credit/debit",
+        "Limit KRW (debit 0)",
+        "Boshlang‘ich qarz yoki balans",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Karta",
+      "headers": [
+        "Bank ID",
+        "Egasi",
+        "Birinchi 8",
+        "Oxirgi 4",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Akkaunt egasi",
+      "headers": [
+        "Platforma",
+        "Akkaunt ID",
+        "Egasi",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xarid akkaunti",
+      "headers": [
+        "Platforma",
+        "Akkaunt (ixtiyoriy)",
+        "Oluvchi",
+        "Manzil",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xarid (bitta model)",
+      "headers": [
+        "Platforma",
+        "Buyurtma raqami",
+        "Sana",
+        "Karta ID",
+        "Akkaunt (ixtiyoriy)",
+        "Oluvchi",
+        "Manzil",
+        "Model",
+        "CPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Soni",
+        "Haqiqiy karta summasi KRW",
+        "Tarixiy 0/1",
+        "GPU",
+        "Operatsion tizim",
+        "Rang",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Yuk olish",
+      "headers": [
+        "Lot ID",
+        "Soni",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Yetib kelgan",
+      "headers": [
+        "Lot ID",
+        "Soni",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Bekor qilish",
+      "headers": [
+        "Lot ID",
+        "Soni",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Karta refund",
+      "headers": [
+        "Buyurtma ID",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Kredit to‘lovi",
+      "headers": [
+        "Bank ID",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Debit pul tashlash",
+      "headers": [
+        "Bank ID",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Sotuv",
+      "headers": [
+        "Mijoz",
+        "Model",
+        "Soni",
+        "Bir dona USD",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Lot bo‘yicha sotuv",
+      "headers": [
+        "Mijoz",
+        "Model",
+        "Soni",
+        "Bir dona USD",
+        "Sana",
+        "Lot ID lar (vergul)",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Mijoz qaytardi",
+      "headers": [
+        "Sotuv ID",
+        "Soni",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Mijoz to‘lovi",
+      "headers": [
+        "Mijoz",
+        "Summa USD",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xarajat",
+      "headers": [
+        "Kompaniya",
+        "Kim to‘ladi",
+        "Izoh",
+        "Summa KRW",
+        "Manba personal/company",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xodimga qaytarish",
+      "headers": [
+        "Kompaniya",
+        "Kimga",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Kompaniyaga to‘lov",
+      "headers": [
+        "Kompaniya",
+        "Summa KRW",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Seriya raqam",
+      "headers": [
+        "Lot ID",
+        "Seriya",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Xodim ruxsati",
+      "headers": [
+        "Telegram ID",
+        "Ism",
+        "Ruxsatlar vergul bilan",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "K_Mijozga o‘tkazish",
+      "headers": [
+        "Sotuv ID",
+        "Soni",
+        "Yangi mijoz",
+        "Bir dona USD",
+        "Sana",
+        "Amal ID (bot)",
+        "Holat (bot)"
+      ]
+    },
+    {
+      "title": "Kompaniyalar",
+      "headers": [
+        "ID",
+        "Kompaniya"
+      ]
+    },
+    {
+      "title": "Banklar",
+      "headers": [
+        "ID",
+        "Kompaniya",
+        "Bank",
+        "Turi",
+        "Limit",
+        "Qarz",
+        "Bo‘sh limit",
+        "Debit balans"
+      ]
+    },
+    {
+      "title": "Kartalar",
+      "headers": [
+        "ID",
+        "Bank ID",
+        "Egasi",
+        "Niqoblangan karta"
+      ]
+    },
+    {
+      "title": "Akkauntlar",
+      "headers": [
+        "ID",
+        "Platforma",
+        "ID egasi",
+        "Manzil",
+        "Telefon (mask)",
+        "Pochta indeksi"
+      ]
+    },
+    {
+      "title": "Umumiy xaridlar",
+      "headers": [
+        "Lot ID",
+        "Kompaniya",
+        "Platforma",
+        "Buyurtma",
+        "Sana / vaqt (KST)",
+        "Model",
+        "CPU",
+        "GPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Operatsion tizim",
+        "Rang",
+        "Soni",
+        "Xarid KRW jami",
+        "Yetib kelgan",
+        "Olingan",
+        "Bekor",
+        "Omborda"
+      ]
+    },
+    {
+      "title": "Umumiy ombor",
+      "headers": [
+        "Lot ID",
+        "Kompaniya",
+        "Platforma",
+        "Buyurtma",
+        "Sana / vaqt (KST)",
+        "Model",
+        "CPU",
+        "GPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Operatsion tizim",
+        "Rang",
+        "Soni",
+        "Xarid KRW jami",
+        "Yetib kelgan",
+        "Olingan",
+        "Bekor",
+        "Omborda"
+      ]
+    },
+    {
+      "title": "Olinmagan yuklar",
+      "headers": [
+        "Lot ID",
+        "Manzil",
+        "ID egasi",
+        "Kompaniya",
+        "Model",
+        "Olinmagan",
+        "Yetib kelgan olinmagan"
+      ]
+    },
+    {
+      "title": "Sotuvlar",
+      "headers": [
+        "Sotuv ID",
+        "Sana",
+        "Mijoz",
+        "MODEL",
+        "CPU",
+        "GPU",
+        "RAM",
+        "SSD",
+        "DISPLAY",
+        "Operatsion tizim",
+        "Rang",
+        "QTY",
+        "USD (dona)",
+        "KRW (dona)",
+        "USD jami",
+        "Kompaniya",
+        "Qaytgan"
+      ]
+    },
+    {
+      "title": "Mijozlar",
+      "headers": [
+        "ID",
+        "Mijoz",
+        "Qarzdorlik USD"
+      ]
+    },
+    {
+      "title": "Mijoz to‘lovlari",
+      "headers": [
+        "ID",
+        "Mijoz",
+        "USD",
+        "Sana"
+      ]
+    },
+    {
+      "title": "Xarajatlar",
+      "headers": [
+        "ID",
+        "Kompaniya",
+        "Kim",
+        "Izoh",
+        "KRW",
+        "Manba",
+        "Sana"
+      ]
+    },
+    {
+      "title": "Xodim qarzi",
+      "headers": [
+        "Kompaniya",
+        "Kim",
+        "Qoldiq KRW"
+      ]
+    },
+    {
+      "title": "Bank tarixi",
+      "headers": [
+        "ID",
+        "Bank ID",
+        "Karta ID",
+        "Amal",
+        "KRW",
+        "O‘zgarish",
+        "Sana",
+        "Buyurtma ID",
+        "Izoh"
+      ]
+    },
+    {
+      "title": "Seriyalar",
+      "headers": [
+        "Seriya",
+        "Lot ID"
+      ]
+    },
+    {
+      "title": "1 ETY GLOBAL",
+      "headers": [
+        "Lot ID",
+        "Kompaniya",
+        "Platforma",
+        "Buyurtma",
+        "Sana / vaqt (KST)",
+        "Model",
+        "CPU",
+        "GPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Operatsion tizim",
+        "Rang",
+        "Soni",
+        "Xarid KRW jami",
+        "Yetib kelgan",
+        "Olingan",
+        "Bekor",
+        "Omborda"
+      ]
+    },
+    {
+      "title": "2 KORUZ HOLDING",
+      "headers": [
+        "Lot ID",
+        "Kompaniya",
+        "Platforma",
+        "Buyurtma",
+        "Sana / vaqt (KST)",
+        "Model",
+        "CPU",
+        "GPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Operatsion tizim",
+        "Rang",
+        "Soni",
+        "Xarid KRW jami",
+        "Yetib kelgan",
+        "Olingan",
+        "Bekor",
+        "Omborda"
+      ]
+    },
+    {
+      "title": "3 BM HOLDING",
+      "headers": [
+        "Lot ID",
+        "Kompaniya",
+        "Platforma",
+        "Buyurtma",
+        "Sana / vaqt (KST)",
+        "Model",
+        "CPU",
+        "GPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Operatsion tizim",
+        "Rang",
+        "Soni",
+        "Xarid KRW jami",
+        "Yetib kelgan",
+        "Olingan",
+        "Bekor",
+        "Omborda"
+      ]
+    },
+    {
+      "title": "4 MK HOLDING",
+      "headers": [
+        "Lot ID",
+        "Kompaniya",
+        "Platforma",
+        "Buyurtma",
+        "Sana / vaqt (KST)",
+        "Model",
+        "CPU",
+        "GPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Operatsion tizim",
+        "Rang",
+        "Soni",
+        "Xarid KRW jami",
+        "Yetib kelgan",
+        "Olingan",
+        "Bekor",
+        "Omborda"
+      ]
+    },
+    {
+      "title": "5 SOMOK",
+      "headers": [
+        "Lot ID",
+        "Kompaniya",
+        "Platforma",
+        "Buyurtma",
+        "Sana / vaqt (KST)",
+        "Model",
+        "CPU",
+        "GPU",
+        "RAM",
+        "SSD",
+        "Display",
+        "Operatsion tizim",
+        "Rang",
+        "Soni",
+        "Xarid KRW jami",
+        "Yetib kelgan",
+        "Olingan",
+        "Bekor",
+        "Omborda"
+      ]
+    },
+    {
+      "title": "Kompaniya hisobi",
+      "headers": [
+        "Kompaniya",
+        "Joriy xarid",
+        "Refund",
+        "Qaytarilgan pul",
+        "Xarid qarzi (alohida)",
+        "Xarajat"
+      ]
+    }
+  ]
+}

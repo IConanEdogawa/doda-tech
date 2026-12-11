@@ -1,0 +1,174 @@
+[
+  {
+    "title": "Tahrir banklar",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Limit KRW",
+      "Boshlang‘ich balans",
+      "Kompaniya ID",
+      "Bank",
+      "Turi",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir kartalar",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Karta egasi",
+      "Birinchi 8",
+      "Oxirgi 4",
+      "Bank ID",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir manzillar",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "ID egasi",
+      "Manzil",
+      "Telefon (mask)",
+      "Pochta indeksi",
+      "Platforma",
+      "Akkaunt",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir xaridlar",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Buyurtma raqami",
+      "Sana",
+      "Karta ID",
+      "Manzil ID",
+      "Platforma",
+      "Buyurtma jami KRW",
+      "Tarixiy 0/1",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir mahsulotlar",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Model",
+      "CPU",
+      "GPU",
+      "RAM",
+      "SSD",
+      "Display",
+      "OS",
+      "Rang",
+      "Soni",
+      "Xarid jami KRW",
+      "Buyurtma ID",
+      "Yetib kelgan",
+      "Olingan",
+      "Bekor",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir oddiy sotuvlar",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Mijoz ID",
+      "Bir dona USD",
+      "Sana",
+      "Model",
+      "Soni",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir mijozlar",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Nomi",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir xarajatlar",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Kim",
+      "Izoh",
+      "Summa KRW",
+      "Manba",
+      "Sana",
+      "Kompaniya ID",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir bank tolovlari",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Summa KRW",
+      "Sana",
+      "Izoh",
+      "Bank ID",
+      "Turi",
+      "Buyurtma ID",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir mijoz tolovlari",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Summa USD",
+      "Sana",
+      "Mijoz ID",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir kompaniya tolov",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Summa KRW",
+      "Sana",
+      "Kompaniya ID",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  },
+  {
+    "title": "Tahrir qaytarilgan pul",
+    "headers": [
+      "ID",
+      "Amal (TAHRIR / OCHIR)",
+      "Summa KRW",
+      "Sana",
+      "Kompaniya ID",
+      "Kim",
+      "Asl (bot)",
+      "Versiya (bot)"
+    ]
+  }
+]
