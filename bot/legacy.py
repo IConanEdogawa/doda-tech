@@ -165,8 +165,9 @@ def conn():
     ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
     c = sqlite3.connect(ROOT / "doda_business_v09.db", timeout=20)
     c.row_factory = sqlite3.Row
-    c.execute("PRAGMA foreign_keys=ON")
     c.execute("PRAGMA busy_timeout=20000")
+    c.execute("PRAGMA journal_mode=WAL")
+    c.execute("PRAGMA foreign_keys=ON")
     return c
 
 

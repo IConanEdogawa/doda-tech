@@ -6,7 +6,7 @@ import unittest
 import core
 import workbook
 from actions import run
-from bot_v09 import Bot
+from bot_v09 import Bot, sync_unified_workbook
 
 
 class Tests(unittest.TestCase):
@@ -57,6 +57,40 @@ class Tests(unittest.TestCase):
             self.assertEqual(core.status(c, self.g)["balance"], 7000000)
             self.assertEqual(len(core.inventory(c)), 2)
             self.assertEqual(core.one(c, "SELECT count(*) FROM bank_events")[0], 1)
+
+    def test_identical_purchase_lines_are_grouped(self):
+        items = [dict(model="HP Victus", cpu="R7", qty=1, line_charge=100) for _ in range(5)]
+        with core.tx() as c:
+            self.order(c, charge=500, items=items)
+            lot = core.one(c, "SELECT qty,cost FROM lots")
+            self.assertEqual(tuple(lot), (5, 500))
+            self.assertEqual(core.one(c, "SELECT count(*) FROM lots")[0], 1)
+
+    def test_connection_uses_wal_with_busy_timeout(self):
+        with core.conn() as c:
+            self.assertEqual(c.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            self.assertEqual(c.execute("PRAGMA busy_timeout").fetchone()[0], 20000)
+
+    def test_reader_can_query_during_uncommitted_write(self):
+        with core.tx() as writer:
+            writer.execute("INSERT INTO companies(name) VALUES(?)", ("Uncommitted",))
+            reader = core.conn()
+            try:
+                self.assertGreater(reader.execute("SELECT COUNT(*) FROM companies").fetchone()[0], 0)
+            finally:
+                reader.close()
+
+    def test_bot_sync_uses_unified_workbook(self):
+        old_db = core.DB
+        core.DB = core.ROOT / "doda_business_v100.db"
+        try:
+            core.init()
+            path, count, errors = sync_unified_workbook(core.ROOT / "unified.xlsx")
+            self.assertTrue(path.exists())
+            self.assertEqual(count, 0)
+            self.assertEqual(errors, [])
+        finally:
+            core.DB = old_db
 
     def test_duplicate_rollback(self):
         with core.tx() as c:

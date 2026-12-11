@@ -58,6 +58,19 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(core.inventory(c)), 2)
             self.assertEqual(core.one(c, "SELECT count(*) FROM bank_events")[0], 1)
 
+    def test_identical_purchase_lines_are_grouped(self):
+        items = [dict(model="HP Victus", cpu="R7", qty=1, line_charge=100) for _ in range(5)]
+        with core.tx() as c:
+            self.order(c, charge=500, items=items)
+            lot = core.one(c, "SELECT qty,cost FROM lots")
+            self.assertEqual(tuple(lot), (5, 500))
+            self.assertEqual(core.one(c, "SELECT count(*) FROM lots")[0], 1)
+
+    def test_connection_uses_wal_with_busy_timeout(self):
+        with core.conn() as c:
+            self.assertEqual(c.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            self.assertEqual(c.execute("PRAGMA busy_timeout").fetchone()[0], 20000)
+
     def test_duplicate_rollback(self):
         with core.tx() as c:
             self.order(c)

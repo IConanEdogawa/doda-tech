@@ -9,10 +9,12 @@ import logging
 import os
 import re
 import sqlite3
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import core
-import workbook
 import worker_access
 from actions import SPEC, helptext, run
 from legacy import Telegram, image_bytes
@@ -33,6 +35,41 @@ MENU = [
     ("🔔 Ogohlantirishlar", "admin"),
     ("⚙️ Sozlamalar", "admin"),
 ]
+
+
+def sync_unified_workbook(path=None):
+    module_dir = (
+        Path(os.environ.get("DODA_EXCEL_MODULES", Path(__file__).resolve().parents[1] / "excel")).expanduser().resolve()
+    )
+    if not (module_dir / "unified_workbook.py").is_file():
+        raise RuntimeError("Unified Excel modules are unavailable; set DODA_EXCEL_MODULES.")
+    workbook_path = (
+        Path(path or os.environ.get("DODA_UNIFIED_WORKBOOK_PATH", core.ROOT / "DODA TECH BUSINESS.xlsx"))
+        .expanduser()
+        .resolve()
+    )
+    env = os.environ.copy()
+    env["DODA_DATA"] = str(core.ROOT)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import json, sys; import unified_workbook; print(json.dumps(unified_workbook.sync(sys.argv[1])))",
+            str(workbook_path),
+        ],
+        cwd=module_dir,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if result.returncode:
+        detail = result.stderr.strip()
+        raise RuntimeError("Unified Excel sync failed" + (f": {detail}" if detail else "."))
+    count, errors = json.loads(result.stdout)
+    return workbook_path, count, errors
+
+
 ANALYZE = "🔎 Tahlil qilish"
 RECHECK = "🔁 Qayta tekshirish"
 RESET = "🗑 Rasmlarni tozalash"
@@ -545,12 +582,12 @@ class Bot:
             # Master file is ADMIN ONLY, independent of any staff Excel permission.
             if u != self.admin:
                 raise ValueError("Asosiy Excel faqat administratorga. Xodim fayllari hali ulanmagan.")
-            workbook.sync()
-            return self.api.document(u, workbook.PATH)
+            path, _, _ = sync_unified_workbook()
+            return self.api.document(u, path)
         if cmd == "sync":
             if u != self.admin:
                 raise ValueError("Ruxsat yo‘q.")
-            n, e = workbook.sync()
+            _, n, e = sync_unified_workbook()
             return self.send(u, f"Excel: {n} yangi amal.\n" + "\n".join(e[:15]))
         if cmd == "backup":
             if u != self.admin:
@@ -657,7 +694,7 @@ def main():
     a = p.parse_args()
     core.init()
     if a.init or a.sync:
-        workbook.sync()
+        sync_unified_workbook()
         return
     if a.backup:
         core.backup()

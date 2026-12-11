@@ -44,7 +44,11 @@ def money_per_unit(cost, qty):
 
 
 def history(c):
-    for r in json.loads(LEGACY.read_text(encoding="utf-8")):
+    try:
+        legacy_rows = json.loads(LEGACY.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        legacy_rows = []
+    for r in legacy_rows:
         yield {
             **specs(r),
             "source": "Excel eski",

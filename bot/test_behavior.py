@@ -7,7 +7,9 @@ They describe what the code does today, including edge cases.
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import patch
 
+import analytics
 import bot_v09
 import core
 from actions import SPEC
@@ -79,6 +81,11 @@ class Behavior(unittest.TestCase):
         self.assertEqual(core.store("쿠팡"), "Coupang")
         self.assertEqual(core.store("다이슨코리아(유)"), "Dyson")
         self.assertEqual(core.store("11번가"), "11st")
+
+    def test_history_without_legacy_file(self):
+        with patch.object(analytics, "LEGACY", pathlib.Path(self.tmp.name) / "missing.json"):
+            with core.tx() as conn:
+                self.assertEqual(list(analytics.history(conn)), [])
 
     def test_receipt_contact_fields(self):
         self.assertEqual(core.phone_mask("01012344434"), "010****4434")
