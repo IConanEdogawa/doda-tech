@@ -1,0 +1,2109 @@
+{
+  "get": {
+    "api_access": {
+      "body": {
+        "error": "Topilmadi"
+      },
+      "status": 404
+    },
+    "api_view": {
+      "body": {
+        "error": "Topilmadi"
+      },
+      "status": 404
+    },
+    "health": {
+      "body": {
+        "ok": true
+      },
+      "status": 200
+    }
+  },
+  "invalid_init": {
+    "body": {
+      "error": "Kirish tasdiqlanmadi. Ilovani qayta oching."
+    },
+    "status": 403
+  },
+  "roles": {
+    "admin": {
+      "access": {
+        "body": {
+          "data": {
+            "role": "admin",
+            "uid": 100
+          }
+        },
+        "status": 200
+      },
+      "analytics_empty": {
+        "body": {
+          "data": {
+            "groups": [],
+            "prompt": true,
+            "total": 0
+          }
+        },
+        "status": 200
+      },
+      "analytics_query": {
+        "body": {
+          "error": "Server xatosi. Keyinroq qayta urinib ko‘ring."
+        },
+        "status": 500
+      },
+      "analytics_staff": {
+        "body": {
+          "data": [
+            {
+              "enabled": 1,
+              "name": "Ana",
+              "show_customer": 1,
+              "uid": 205
+            }
+          ]
+        },
+        "status": 200
+      },
+      "customer_check": {
+        "body": {
+          "data": {
+            "closing": 85000,
+            "digest": "00e2f61c9f39dd4a3b9fdd3ee6978dd68e069b68d9c4f5f59f74d8182ede4a12",
+            "dt": "2026-11-15",
+            "goods": [
+              {
+                "dt": "2026-11-03",
+                "model": "HP Victus",
+                "price": 85000,
+                "qty": 1,
+                "specs": "R7",
+                "total": 85000
+              }
+            ],
+            "kind": "statement",
+            "name": "Abu",
+            "opening": 0,
+            "payments": [],
+            "start": "2026-11-01"
+          }
+        },
+        "status": 200
+      },
+      "operations_staff": {
+        "body": {
+          "data": {
+            "companies": [
+              {
+                "id": 1,
+                "name": "ETY GLOBAL"
+              },
+              {
+                "id": 2,
+                "name": "KORUZ HOLDING"
+              },
+              {
+                "id": 3,
+                "name": "BM HOLDING"
+              },
+              {
+                "id": 4,
+                "name": "MK HOLDING"
+              },
+              {
+                "id": 5,
+                "name": "SOMOK"
+              }
+            ],
+            "staff": [
+              {
+                "companies": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  5
+                ],
+                "enabled": 1,
+                "name": "Biz",
+                "rights": [
+                  "analytics",
+                  "business_all"
+                ],
+                "uid": 203
+              },
+              {
+                "companies": [
+                  1
+                ],
+                "enabled": 1,
+                "name": "Ops",
+                "rights": [
+                  "banks",
+                  "expenses",
+                  "orders",
+                  "pickup",
+                  "stock"
+                ],
+                "uid": 201
+              },
+              {
+                "companies": [
+                  1
+                ],
+                "enabled": 1,
+                "name": "Worker",
+                "rights": [
+                  "pick",
+                  "pickup",
+                  "stock"
+                ],
+                "uid": 202
+              }
+            ]
+          }
+        },
+        "status": 200
+      },
+      "order_finance": {
+        "body": {
+          "data": {
+            "can_cancel": false,
+            "can_edit": false,
+            "can_refund": false,
+            "charge": 2000000,
+            "id": 1,
+            "refunded": 0,
+            "remaining_refund": 2000000,
+            "version": "3c9f3ebfbff2ad508b461ce805156611caeb2c2841e567023cef7edd974c6e31"
+          }
+        },
+        "status": 200
+      },
+      "views": {
+        "banks": {
+          "body": {
+            "data": [
+              {
+                "available": 8000000,
+                "balance": 7000000,
+                "bank": "woori",
+                "cards": [
+                  {
+                    "holder": "Ali",
+                    "id": 1,
+                    "prefix": "94100912",
+                    "suffix": "4682"
+                  }
+                ],
+                "company": 1,
+                "company_name": "ETY GLOBAL",
+                "id": 1,
+                "kind": "credit",
+                "limit_krw": 15000000,
+                "opening": 5000000
+              }
+            ]
+          },
+          "status": 200
+        },
+        "company_center": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "debt": 2000000,
+                  "gross": 2000000,
+                  "id": 1,
+                  "monthly": 2000000,
+                  "name": "ETY GLOBAL",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 1
+                },
+                {
+                  "debt": 0,
+                  "gross": 0,
+                  "id": 2,
+                  "monthly": 0,
+                  "name": "KORUZ HOLDING",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 0
+                },
+                {
+                  "debt": 0,
+                  "gross": 0,
+                  "id": 3,
+                  "monthly": 0,
+                  "name": "BM HOLDING",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 0
+                },
+                {
+                  "debt": 0,
+                  "gross": 0,
+                  "id": 4,
+                  "monthly": 0,
+                  "name": "MK HOLDING",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 0
+                },
+                {
+                  "debt": 0,
+                  "gross": 0,
+                  "id": 5,
+                  "monthly": 0,
+                  "name": "SOMOK",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 0
+                }
+              ],
+              "end": "2026-11-15",
+              "start": "2026-11-01"
+            }
+          },
+          "status": 200
+        },
+        "customers": {
+          "body": {
+            "data": [
+              {
+                "balance": 85000,
+                "name": "Abu"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "excel": {
+          "body": {
+            "data": {
+              "url": ""
+            }
+          },
+          "status": 200
+        },
+        "expense_center": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "debt": 70000,
+                  "entries": [
+                    {
+                      "amount": 70000,
+                      "company": 1,
+                      "description": "Benzin",
+                      "dt": "2026-11-01",
+                      "id": 1,
+                      "person": "Ali",
+                      "source": "personal",
+                      "version": "d096f8f64635ac5875fe1d68033b67ef3f8dddb8ab3487780a9e1f660f52ab62"
+                    }
+                  ],
+                  "id": 1,
+                  "name": "ETY GLOBAL",
+                  "opening": 0,
+                  "people": [
+                    {
+                      "balance": 70000,
+                      "closing": 70000,
+                      "name": "Ali",
+                      "opening": 0,
+                      "period_returned": 0,
+                      "period_spent": 70000,
+                      "returned": 0,
+                      "spent": 70000
+                    }
+                  ],
+                  "period_closing": 70000,
+                  "period_personal": 70000,
+                  "reimbursements": [],
+                  "total": 70000
+                },
+                {
+                  "debt": 0,
+                  "entries": [],
+                  "id": 2,
+                  "name": "KORUZ HOLDING",
+                  "opening": 0,
+                  "people": [],
+                  "period_closing": 0,
+                  "period_personal": 0,
+                  "reimbursements": [],
+                  "total": 0
+                },
+                {
+                  "debt": 0,
+                  "entries": [],
+                  "id": 3,
+                  "name": "BM HOLDING",
+                  "opening": 0,
+                  "people": [],
+                  "period_closing": 0,
+                  "period_personal": 0,
+                  "reimbursements": [],
+                  "total": 0
+                },
+                {
+                  "debt": 0,
+                  "entries": [],
+                  "id": 4,
+                  "name": "MK HOLDING",
+                  "opening": 0,
+                  "people": [],
+                  "period_closing": 0,
+                  "period_personal": 0,
+                  "reimbursements": [],
+                  "total": 0
+                },
+                {
+                  "debt": 0,
+                  "entries": [],
+                  "id": 5,
+                  "name": "SOMOK",
+                  "opening": 0,
+                  "people": [],
+                  "period_closing": 0,
+                  "period_personal": 0,
+                  "reimbursements": [],
+                  "total": 0
+                }
+              ],
+              "end": "2026-11-15",
+              "start": "2026-11-01",
+              "today": "2026-11-15"
+            }
+          },
+          "status": 200
+        },
+        "expenses": {
+          "body": {
+            "data": [
+              {
+                "amount": 70000,
+                "company_name": "ETY GLOBAL",
+                "description": "Benzin",
+                "dt": "2026-11-01",
+                "id": 1,
+                "person": "Ali",
+                "source": "personal"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "export_sales": {
+          "body": {
+            "data": {
+              "batches": [],
+              "customers": [
+                {
+                  "balance": 85000,
+                  "checks": [],
+                  "goods": [
+                    {
+                      "dt": "2026-11-03",
+                      "model": "HP Victus",
+                      "price": 85000,
+                      "qty": 1,
+                      "sale": 1,
+                      "specs": "R7",
+                      "total": 85000
+                    }
+                  ],
+                  "id": 1,
+                  "last_payment": null,
+                  "last_sale": "2026-11-03",
+                  "name": "Abu",
+                  "paid": 0,
+                  "payments": [],
+                  "spent": 85000
+                }
+              ],
+              "legacy": [
+                {
+                  "customer": "Abu",
+                  "dt": "2026-11-03",
+                  "id": 1,
+                  "model": "HP Victus",
+                  "qty": 1,
+                  "usd_cents": 85000
+                }
+              ],
+              "stock": [
+                {
+                  "arrived": 2,
+                  "available": 1,
+                  "canceled": 0,
+                  "color": "",
+                  "company": 1,
+                  "company_name": "ETY GLOBAL",
+                  "cost": 2000000,
+                  "cpu": "R7",
+                  "display": "",
+                  "dt": "2026-11-01T15:04:05+09:00",
+                  "gpu": "",
+                  "id": 1,
+                  "model": "HP Victus",
+                  "number": "101",
+                  "order_id": 1,
+                  "os": "",
+                  "picked": 2,
+                  "qty": 2,
+                  "ram": "",
+                  "ssd": "",
+                  "store": "Coupang"
+                }
+              ]
+            }
+          },
+          "status": 200
+        },
+        "home": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "id": 1,
+                  "name": "ETY GLOBAL"
+                },
+                {
+                  "id": 2,
+                  "name": "KORUZ HOLDING"
+                },
+                {
+                  "id": 3,
+                  "name": "BM HOLDING"
+                },
+                {
+                  "id": 4,
+                  "name": "MK HOLDING"
+                },
+                {
+                  "id": 5,
+                  "name": "SOMOK"
+                }
+              ],
+              "end": "2026-11-15",
+              "month": "2026-11",
+              "order_count": 1,
+              "pending": 0,
+              "purchases": 2000000,
+              "start": "2026-11-01",
+              "stock": 1,
+              "today": "2026-11-15"
+            }
+          },
+          "status": 200
+        },
+        "orders": {
+          "body": {
+            "data": [
+              {
+                "canceled": 0,
+                "color": "",
+                "company": 1,
+                "company_name": "ETY GLOBAL",
+                "cost": 2000000,
+                "cpu": "R7",
+                "display": "",
+                "dt": "2026-11-01T15:04:05+09:00",
+                "gpu": "",
+                "id": 1,
+                "model": "HP Victus",
+                "number": "101",
+                "order_id": 1,
+                "os": "",
+                "qty": 2,
+                "ram": "",
+                "recipient": "Ali",
+                "ssd": "",
+                "store": "Coupang",
+                "version": "77bdf7548f365d6d978420522da3dc93fd09e9cdbd243ba8aeb57c1f3b32e9e8"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "partners": {
+          "body": {
+            "error": "Sherik ulushlari o‘chirilgan. Foyda / zarar bo‘limidan foydalaning."
+          },
+          "status": 400
+        },
+        "pickup": {
+          "body": {
+            "data": []
+          },
+          "status": 200
+        },
+        "pickup_history": {
+          "body": {
+            "data": [
+              {
+                "address": "서울 123",
+                "can_undo": false,
+                "company_name": "ETY GLOBAL",
+                "dt": "2026-11-15T12:00:00+09:00",
+                "id": 1,
+                "lot": 1,
+                "model": "HP Victus",
+                "number": "101",
+                "phone": "010****4434",
+                "postcode": "06236",
+                "qty": 2,
+                "recipient": "Ali",
+                "reversal": null,
+                "reversed": false,
+                "store": "Coupang",
+                "worker": "Ali"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "profit": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "id": 1,
+                  "name": "ETY GLOBAL",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                },
+                {
+                  "id": 2,
+                  "name": "KORUZ HOLDING",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                },
+                {
+                  "id": 3,
+                  "name": "BM HOLDING",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                },
+                {
+                  "id": 4,
+                  "name": "MK HOLDING",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                },
+                {
+                  "id": 5,
+                  "name": "SOMOK",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                }
+              ],
+              "end": "2026-11-15",
+              "profit": null,
+              "start": "2026-11-01",
+              "today": "2026-11-15"
+            }
+          },
+          "status": 200
+        },
+        "sale_returns": {
+          "body": {
+            "data": []
+          },
+          "status": 200
+        },
+        "sales": {
+          "body": {
+            "data": [
+              {
+                "customer": "Abu",
+                "dt": "2026-11-03",
+                "id": 1,
+                "model": "HP Victus",
+                "qty": 1,
+                "usd_cents": 85000
+              }
+            ]
+          },
+          "status": 200
+        },
+        "shop": {
+          "body": {
+            "data": {
+              "available": [
+                {
+                  "arrived": 2,
+                  "available": 1,
+                  "canceled": 0,
+                  "color": "",
+                  "company": 1,
+                  "company_name": "ETY GLOBAL",
+                  "cost": 2000000,
+                  "cpu": "R7",
+                  "display": "",
+                  "dt": "2026-11-01T15:04:05+09:00",
+                  "gpu": "",
+                  "id": 1,
+                  "model": "HP Victus",
+                  "number": "101",
+                  "order_id": 1,
+                  "os": "",
+                  "picked": 2,
+                  "qty": 2,
+                  "ram": "",
+                  "ssd": "",
+                  "store": "Coupang"
+                }
+              ],
+              "company_debts": [],
+              "credit_customers": [],
+              "expenses": [],
+              "managers": [
+                {
+                  "enabled": 1,
+                  "name": "Shop",
+                  "uid": 204
+                }
+              ],
+              "profit": 0,
+              "sales": [],
+              "stock": []
+            }
+          },
+          "status": 200
+        },
+        "staff_home": {
+          "body": {
+            "error": "Bo‘lim topilmadi."
+          },
+          "status": 400
+        },
+        "stock": {
+          "body": {
+            "data": [
+              {
+                "arrived": 2,
+                "available": 1,
+                "canceled": 0,
+                "color": "",
+                "company": 1,
+                "company_name": "ETY GLOBAL",
+                "cost": 2000000,
+                "cpu": "R7",
+                "display": "",
+                "dt": "2026-11-01T15:04:05+09:00",
+                "gpu": "",
+                "id": 1,
+                "model": "HP Victus",
+                "number": "101",
+                "order_id": 1,
+                "os": "",
+                "picked": 2,
+                "pickups": [
+                  {
+                    "can_undo": false,
+                    "dt": "2026-11-15T12:00:00+09:00",
+                    "id": 1,
+                    "lot": 1,
+                    "qty": 2,
+                    "reversal": null,
+                    "reversed": false,
+                    "worker": "Ali"
+                  }
+                ],
+                "qty": 2,
+                "ram": "",
+                "ssd": "",
+                "store": "Coupang",
+                "unknown_pickup_qty": 0,
+                "version": "77bdf7548f365d6d978420522da3dc93fd09e9cdbd243ba8aeb57c1f3b32e9e8"
+              }
+            ]
+          },
+          "status": 200
+        }
+      }
+    },
+    "analytics": {
+      "access": {
+        "body": {
+          "data": {
+            "role": "analytics",
+            "uid": 205
+          }
+        },
+        "status": 200
+      },
+      "analytics_empty": {
+        "body": {
+          "data": {
+            "groups": [],
+            "prompt": true,
+            "total": 0
+          }
+        },
+        "status": 200
+      },
+      "analytics_query": {
+        "body": {
+          "error": "Server xatosi. Keyinroq qayta urinib ko‘ring."
+        },
+        "status": 500
+      },
+      "analytics_staff": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "customer_check": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "operations_staff": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "order_finance": {
+        "body": {
+          "error": "Ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "views": {
+        "banks": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "company_center": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "customers": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "excel": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "expense_center": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "expenses": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "export_sales": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "home": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "orders": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "partners": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "pickup": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "pickup_history": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "profit": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "sale_returns": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "sales": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "shop": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "staff_home": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "stock": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        }
+      }
+    },
+    "business_all": {
+      "access": {
+        "body": {
+          "data": {
+            "role": "business",
+            "uid": 203
+          }
+        },
+        "status": 200
+      },
+      "analytics_empty": {
+        "body": {
+          "data": {
+            "groups": [],
+            "prompt": true,
+            "total": 0
+          }
+        },
+        "status": 200
+      },
+      "analytics_query": {
+        "body": {
+          "error": "Server xatosi. Keyinroq qayta urinib ko‘ring."
+        },
+        "status": 500
+      },
+      "analytics_staff": {
+        "body": {
+          "error": "Faqat administrator."
+        },
+        "status": 403
+      },
+      "customer_check": {
+        "body": {
+          "data": {
+            "closing": 85000,
+            "digest": "00e2f61c9f39dd4a3b9fdd3ee6978dd68e069b68d9c4f5f59f74d8182ede4a12",
+            "dt": "2026-11-15",
+            "goods": [
+              {
+                "dt": "2026-11-03",
+                "model": "HP Victus",
+                "price": 85000,
+                "qty": 1,
+                "specs": "R7",
+                "total": 85000
+              }
+            ],
+            "kind": "statement",
+            "name": "Abu",
+            "opening": 0,
+            "payments": [],
+            "start": "2026-11-01"
+          }
+        },
+        "status": 200
+      },
+      "operations_staff": {
+        "body": {
+          "error": "Faqat administrator."
+        },
+        "status": 403
+      },
+      "order_finance": {
+        "body": {
+          "data": {
+            "can_cancel": false,
+            "can_edit": false,
+            "can_refund": false,
+            "charge": 2000000,
+            "id": 1,
+            "refunded": 0,
+            "remaining_refund": 2000000,
+            "version": "3c9f3ebfbff2ad508b461ce805156611caeb2c2841e567023cef7edd974c6e31"
+          }
+        },
+        "status": 200
+      },
+      "views": {
+        "banks": {
+          "body": {
+            "data": [
+              {
+                "available": 8000000,
+                "balance": 7000000,
+                "bank": "woori",
+                "cards": [
+                  {
+                    "holder": "Ali",
+                    "id": 1,
+                    "prefix": "94100912",
+                    "suffix": "4682"
+                  }
+                ],
+                "company": 1,
+                "company_name": "ETY GLOBAL",
+                "id": 1,
+                "kind": "credit",
+                "limit_krw": 15000000,
+                "opening": 5000000
+              }
+            ]
+          },
+          "status": 200
+        },
+        "company_center": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "debt": 2000000,
+                  "gross": 2000000,
+                  "id": 1,
+                  "monthly": 2000000,
+                  "name": "ETY GLOBAL",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 1
+                },
+                {
+                  "debt": 0,
+                  "gross": 0,
+                  "id": 2,
+                  "monthly": 0,
+                  "name": "KORUZ HOLDING",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 0
+                },
+                {
+                  "debt": 0,
+                  "gross": 0,
+                  "id": 3,
+                  "monthly": 0,
+                  "name": "BM HOLDING",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 0
+                },
+                {
+                  "debt": 0,
+                  "gross": 0,
+                  "id": 4,
+                  "monthly": 0,
+                  "name": "MK HOLDING",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 0
+                },
+                {
+                  "debt": 0,
+                  "gross": 0,
+                  "id": 5,
+                  "monthly": 0,
+                  "name": "SOMOK",
+                  "paid": 0,
+                  "payments": [],
+                  "pending": 0,
+                  "refund": 0,
+                  "stock": 0
+                }
+              ],
+              "end": "2026-11-15",
+              "start": "2026-11-01"
+            }
+          },
+          "status": 200
+        },
+        "customers": {
+          "body": {
+            "data": [
+              {
+                "balance": 85000,
+                "name": "Abu"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "excel": {
+          "body": {
+            "error": "Faqat administrator."
+          },
+          "status": 403
+        },
+        "expense_center": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "debt": 70000,
+                  "entries": [
+                    {
+                      "amount": 70000,
+                      "company": 1,
+                      "description": "Benzin",
+                      "dt": "2026-11-01",
+                      "id": 1,
+                      "person": "Ali",
+                      "source": "personal",
+                      "version": "d096f8f64635ac5875fe1d68033b67ef3f8dddb8ab3487780a9e1f660f52ab62"
+                    }
+                  ],
+                  "id": 1,
+                  "name": "ETY GLOBAL",
+                  "opening": 0,
+                  "people": [
+                    {
+                      "balance": 70000,
+                      "closing": 70000,
+                      "name": "Ali",
+                      "opening": 0,
+                      "period_returned": 0,
+                      "period_spent": 70000,
+                      "returned": 0,
+                      "spent": 70000
+                    }
+                  ],
+                  "period_closing": 70000,
+                  "period_personal": 70000,
+                  "reimbursements": [],
+                  "total": 70000
+                },
+                {
+                  "debt": 0,
+                  "entries": [],
+                  "id": 2,
+                  "name": "KORUZ HOLDING",
+                  "opening": 0,
+                  "people": [],
+                  "period_closing": 0,
+                  "period_personal": 0,
+                  "reimbursements": [],
+                  "total": 0
+                },
+                {
+                  "debt": 0,
+                  "entries": [],
+                  "id": 3,
+                  "name": "BM HOLDING",
+                  "opening": 0,
+                  "people": [],
+                  "period_closing": 0,
+                  "period_personal": 0,
+                  "reimbursements": [],
+                  "total": 0
+                },
+                {
+                  "debt": 0,
+                  "entries": [],
+                  "id": 4,
+                  "name": "MK HOLDING",
+                  "opening": 0,
+                  "people": [],
+                  "period_closing": 0,
+                  "period_personal": 0,
+                  "reimbursements": [],
+                  "total": 0
+                },
+                {
+                  "debt": 0,
+                  "entries": [],
+                  "id": 5,
+                  "name": "SOMOK",
+                  "opening": 0,
+                  "people": [],
+                  "period_closing": 0,
+                  "period_personal": 0,
+                  "reimbursements": [],
+                  "total": 0
+                }
+              ],
+              "end": "2026-11-15",
+              "start": "2026-11-01",
+              "today": "2026-11-15"
+            }
+          },
+          "status": 200
+        },
+        "expenses": {
+          "body": {
+            "data": [
+              {
+                "amount": 70000,
+                "company_name": "ETY GLOBAL",
+                "description": "Benzin",
+                "dt": "2026-11-01",
+                "id": 1,
+                "person": "Ali",
+                "source": "personal"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "export_sales": {
+          "body": {
+            "data": {
+              "batches": [],
+              "customers": [
+                {
+                  "balance": 85000,
+                  "checks": [],
+                  "goods": [
+                    {
+                      "dt": "2026-11-03",
+                      "model": "HP Victus",
+                      "price": 85000,
+                      "qty": 1,
+                      "sale": 1,
+                      "specs": "R7",
+                      "total": 85000
+                    }
+                  ],
+                  "id": 1,
+                  "last_payment": null,
+                  "last_sale": "2026-11-03",
+                  "name": "Abu",
+                  "paid": 0,
+                  "payments": [],
+                  "spent": 85000
+                }
+              ],
+              "legacy": [
+                {
+                  "customer": "Abu",
+                  "dt": "2026-11-03",
+                  "id": 1,
+                  "model": "HP Victus",
+                  "qty": 1,
+                  "usd_cents": 85000
+                }
+              ],
+              "stock": [
+                {
+                  "arrived": 2,
+                  "available": 1,
+                  "canceled": 0,
+                  "color": "",
+                  "company": 1,
+                  "company_name": "ETY GLOBAL",
+                  "cost": 2000000,
+                  "cpu": "R7",
+                  "display": "",
+                  "dt": "2026-11-01T15:04:05+09:00",
+                  "gpu": "",
+                  "id": 1,
+                  "model": "HP Victus",
+                  "number": "101",
+                  "order_id": 1,
+                  "os": "",
+                  "picked": 2,
+                  "qty": 2,
+                  "ram": "",
+                  "ssd": "",
+                  "store": "Coupang"
+                }
+              ]
+            }
+          },
+          "status": 200
+        },
+        "home": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "id": 1,
+                  "name": "ETY GLOBAL"
+                },
+                {
+                  "id": 2,
+                  "name": "KORUZ HOLDING"
+                },
+                {
+                  "id": 3,
+                  "name": "BM HOLDING"
+                },
+                {
+                  "id": 4,
+                  "name": "MK HOLDING"
+                },
+                {
+                  "id": 5,
+                  "name": "SOMOK"
+                }
+              ],
+              "end": "2026-11-15",
+              "month": "2026-11",
+              "order_count": 1,
+              "pending": 0,
+              "purchases": 2000000,
+              "start": "2026-11-01",
+              "stock": 1,
+              "today": "2026-11-15"
+            }
+          },
+          "status": 200
+        },
+        "orders": {
+          "body": {
+            "data": [
+              {
+                "canceled": 0,
+                "color": "",
+                "company": 1,
+                "company_name": "ETY GLOBAL",
+                "cost": 2000000,
+                "cpu": "R7",
+                "display": "",
+                "dt": "2026-11-01T15:04:05+09:00",
+                "gpu": "",
+                "id": 1,
+                "model": "HP Victus",
+                "number": "101",
+                "order_id": 1,
+                "os": "",
+                "qty": 2,
+                "ram": "",
+                "recipient": "Ali",
+                "ssd": "",
+                "store": "Coupang",
+                "version": "77bdf7548f365d6d978420522da3dc93fd09e9cdbd243ba8aeb57c1f3b32e9e8"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "partners": {
+          "body": {
+            "error": "Faqat administrator."
+          },
+          "status": 403
+        },
+        "pickup": {
+          "body": {
+            "data": []
+          },
+          "status": 200
+        },
+        "pickup_history": {
+          "body": {
+            "data": [
+              {
+                "address": "서울 123",
+                "can_undo": false,
+                "company_name": "ETY GLOBAL",
+                "dt": "2026-11-15T12:00:00+09:00",
+                "id": 1,
+                "lot": 1,
+                "model": "HP Victus",
+                "number": "101",
+                "phone": "010****4434",
+                "postcode": "06236",
+                "qty": 2,
+                "recipient": "Ali",
+                "reversal": null,
+                "reversed": false,
+                "store": "Coupang",
+                "worker": "Ali"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "profit": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "id": 1,
+                  "name": "ETY GLOBAL",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                },
+                {
+                  "id": 2,
+                  "name": "KORUZ HOLDING",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                },
+                {
+                  "id": 3,
+                  "name": "BM HOLDING",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                },
+                {
+                  "id": 4,
+                  "name": "MK HOLDING",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                },
+                {
+                  "id": 5,
+                  "name": "SOMOK",
+                  "pending": 0,
+                  "profit": null,
+                  "results": [],
+                  "settled": 0
+                }
+              ],
+              "end": "2026-11-15",
+              "profit": null,
+              "start": "2026-11-01",
+              "today": "2026-11-15"
+            }
+          },
+          "status": 200
+        },
+        "sale_returns": {
+          "body": {
+            "data": []
+          },
+          "status": 200
+        },
+        "sales": {
+          "body": {
+            "data": [
+              {
+                "customer": "Abu",
+                "dt": "2026-11-03",
+                "id": 1,
+                "model": "HP Victus",
+                "qty": 1,
+                "usd_cents": 85000
+              }
+            ]
+          },
+          "status": 200
+        },
+        "shop": {
+          "body": {
+            "data": {
+              "available": [
+                {
+                  "arrived": 2,
+                  "available": 1,
+                  "canceled": 0,
+                  "color": "",
+                  "company": 1,
+                  "company_name": "ETY GLOBAL",
+                  "cost": 2000000,
+                  "cpu": "R7",
+                  "display": "",
+                  "dt": "2026-11-01T15:04:05+09:00",
+                  "gpu": "",
+                  "id": 1,
+                  "model": "HP Victus",
+                  "number": "101",
+                  "order_id": 1,
+                  "os": "",
+                  "picked": 2,
+                  "qty": 2,
+                  "ram": "",
+                  "ssd": "",
+                  "store": "Coupang"
+                }
+              ],
+              "company_debts": [],
+              "credit_customers": [],
+              "expenses": [],
+              "profit": 0,
+              "sales": [],
+              "stock": []
+            }
+          },
+          "status": 200
+        },
+        "staff_home": {
+          "body": {
+            "error": "Bo‘lim topilmadi."
+          },
+          "status": 400
+        },
+        "stock": {
+          "body": {
+            "data": [
+              {
+                "arrived": 2,
+                "available": 1,
+                "canceled": 0,
+                "color": "",
+                "company": 1,
+                "company_name": "ETY GLOBAL",
+                "cost": 2000000,
+                "cpu": "R7",
+                "display": "",
+                "dt": "2026-11-01T15:04:05+09:00",
+                "gpu": "",
+                "id": 1,
+                "model": "HP Victus",
+                "number": "101",
+                "order_id": 1,
+                "os": "",
+                "picked": 2,
+                "pickups": [
+                  {
+                    "can_undo": false,
+                    "dt": "2026-11-15T12:00:00+09:00",
+                    "id": 1,
+                    "lot": 1,
+                    "qty": 2,
+                    "reversal": null,
+                    "reversed": false,
+                    "worker": "Ali"
+                  }
+                ],
+                "qty": 2,
+                "ram": "",
+                "ssd": "",
+                "store": "Coupang",
+                "unknown_pickup_qty": 0,
+                "version": "77bdf7548f365d6d978420522da3dc93fd09e9cdbd243ba8aeb57c1f3b32e9e8"
+              }
+            ]
+          },
+          "status": 200
+        }
+      }
+    },
+    "manager": {
+      "access": {
+        "body": {
+          "data": {
+            "role": "manager",
+            "uid": 204
+          }
+        },
+        "status": 200
+      },
+      "analytics_empty": {
+        "body": {
+          "error": "Faqat do‘kon sotuvlari."
+        },
+        "status": 403
+      },
+      "analytics_query": {
+        "body": {
+          "error": "Faqat do‘kon sotuvlari."
+        },
+        "status": 403
+      },
+      "analytics_staff": {
+        "body": {
+          "error": "Faqat do‘kon sotuvlari."
+        },
+        "status": 403
+      },
+      "customer_check": {
+        "body": {
+          "error": "Faqat do‘kon sotuvlari."
+        },
+        "status": 403
+      },
+      "operations_staff": {
+        "body": {
+          "error": "Faqat do‘kon sotuvlari."
+        },
+        "status": 403
+      },
+      "order_finance": {
+        "body": {
+          "error": "Ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "views": {
+        "banks": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "company_center": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "customers": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "excel": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "expense_center": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "expenses": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "export_sales": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "home": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "orders": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "partners": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "pickup": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "pickup_history": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "profit": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "sale_returns": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "sales": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "shop": {
+          "body": {
+            "data": {
+              "credit_customers": [],
+              "sales": [],
+              "stock": []
+            }
+          },
+          "status": 200
+        },
+        "staff_home": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        },
+        "stock": {
+          "body": {
+            "error": "Faqat do‘kon sotuvlari."
+          },
+          "status": 403
+        }
+      }
+    },
+    "operations": {
+      "access": {
+        "body": {
+          "data": {
+            "role": "operations",
+            "uid": 201
+          }
+        },
+        "status": 200
+      },
+      "analytics_empty": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "analytics_query": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "analytics_staff": {
+        "body": {
+          "error": "Bu amalga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "customer_check": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "operations_staff": {
+        "body": {
+          "error": "Bu amalga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "order_finance": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "views": {
+        "banks": {
+          "body": {
+            "data": [
+              {
+                "available": 8000000,
+                "balance": 7000000,
+                "bank": "woori",
+                "company": "ETY GLOBAL",
+                "kind": "credit"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "company_center": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "customers": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "excel": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "expense_center": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "expenses": {
+          "body": {
+            "data": [
+              {
+                "amount": 70000,
+                "company": "ETY GLOBAL",
+                "description": "Benzin",
+                "dt": "2026-11-01",
+                "person": "Ali",
+                "source": "personal"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "export_sales": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "home": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "orders": {
+          "body": {
+            "data": [
+              {
+                "company": "ETY GLOBAL",
+                "cpu": "R7",
+                "display": "",
+                "dt": "2026-11-01T15:04:05+09:00",
+                "gpu": "",
+                "id": 1,
+                "model": "HP Victus",
+                "number": "101",
+                "qty": 2,
+                "ram": "",
+                "ssd": "",
+                "store": "Coupang"
+              }
+            ]
+          },
+          "status": 200
+        },
+        "partners": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "pickup": {
+          "body": {
+            "data": []
+          },
+          "status": 200
+        },
+        "pickup_history": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "profit": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "sale_returns": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "sales": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "shop": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "staff_home": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "id": 1,
+                  "name": "ETY GLOBAL"
+                }
+              ],
+              "name": "Ops",
+              "rights": [
+                "banks",
+                "expenses",
+                "orders",
+                "pickup",
+                "stock"
+              ]
+            }
+          },
+          "status": 200
+        },
+        "stock": {
+          "body": {
+            "data": [
+              {
+                "available": 1,
+                "company": "ETY GLOBAL",
+                "cpu": "R7",
+                "display": "",
+                "gpu": "",
+                "id": 1,
+                "model": "HP Victus",
+                "ram": "",
+                "ssd": ""
+              }
+            ]
+          },
+          "status": 200
+        }
+      }
+    },
+    "worker": {
+      "access": {
+        "body": {
+          "data": {
+            "role": "operations",
+            "uid": 202
+          }
+        },
+        "status": 200
+      },
+      "analytics_empty": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "analytics_query": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "analytics_staff": {
+        "body": {
+          "error": "Bu amalga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "customer_check": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "operations_staff": {
+        "body": {
+          "error": "Bu amalga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "order_finance": {
+        "body": {
+          "error": "Bu bo‘limga ruxsat yo‘q."
+        },
+        "status": 403
+      },
+      "views": {
+        "banks": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "company_center": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "customers": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "excel": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "expense_center": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "expenses": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "export_sales": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "home": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "orders": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "partners": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "pickup": {
+          "body": {
+            "data": []
+          },
+          "status": 200
+        },
+        "pickup_history": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "profit": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "sale_returns": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "sales": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "shop": {
+          "body": {
+            "error": "Bu bo‘limga ruxsat yo‘q."
+          },
+          "status": 403
+        },
+        "staff_home": {
+          "body": {
+            "data": {
+              "companies": [
+                {
+                  "id": 1,
+                  "name": "ETY GLOBAL"
+                }
+              ],
+              "name": "Worker",
+              "rights": [
+                "pick",
+                "pickup",
+                "stock"
+              ]
+            }
+          },
+          "status": 200
+        },
+        "stock": {
+          "body": {
+            "data": [
+              {
+                "available": 1,
+                "company": "ETY GLOBAL",
+                "cpu": "R7",
+                "display": "",
+                "gpu": "",
+                "id": 1,
+                "model": "HP Victus",
+                "ram": "",
+                "ssd": ""
+              }
+            ]
+          },
+          "status": 200
+        }
+      }
+    }
+  }
+}
