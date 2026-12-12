@@ -1117,3 +1117,128 @@ body[data-view="home"] #content > h2:first-child {
     min-height: 64px;
   }
 }
+
+.analytics-actions,
+.customer-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+.analytics-actions button,
+.customer-actions button {
+  width: 100%;
+  margin: 0;
+}
+.customer-summary small {
+  display: block;
+  margin-top: 3px;
+}
+.group-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  position: relative;
+  padding-left: 18px;
+}
+.group-summary::before {
+  content: "▸";
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+details[open] > .group-summary::before {
+  content: "▾";
+}
+.company-group > summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  position: relative;
+  padding-left: 18px;
+}
+.company-group > summary::before {
+  content: "▸";
+  position: absolute;
+  left: 0;
+}
+.company-group[open] > summary::before {
+  content: "▾";
+}
+.company-group summary span {
+  margin: 0;
+}
+
+body {
+  background: var(--doda-bg);
+  color: var(--doda-ink);
+}
+header small,
+small,
+.muted,
+nav .bottom-link {
+  color: var(--doda-muted);
+}
+.card,
+.company-choice,
+.load-more,
+.home-stats .stat-tile,
+.grid .nav-tile,
+nav,
+#refresh {
+  background: var(--doda-paper);
+  color: var(--doda-ink);
+  border-color: var(--doda-line);
+}
+button:not(.primary) {
+  background: var(--doda-paper);
+  color: var(--doda-ink);
+  border-color: var(--doda-line);
+}
+button.primary,
+.primary {
+  background: var(--doda-green);
+  border-color: var(--doda-green);
+  color: var(--doda-button-text, #fff);
+}
+.hero {
+  background: var(--doda-paper);
+  border-color: var(--doda-line);
+  color: var(--doda-ink);
+}
+.hero small,
+.hero .range-toggle,
+.range-dates {
+  color: var(--doda-muted);
+}
+input,
+select,
+textarea {
+  background: var(--doda-bg);
+  color: var(--doda-ink);
+  border-color: var(--doda-line);
+}
+.address-link,
+.ui-icon,
+.grid .nav-tile .ui-icon,
+#refresh {
+  color: var(--doda-accent);
+}
+nav {
+  border-color: var(--doda-line);
+}
+body[data-view="home"] nav [data-view="home"],
+body[data-view="pickup"] nav [data-view="pickup"],
+body[data-view="customers"] nav [data-view="customers"],
+body[data-view="analytics"] nav [data-view="analytics"] {
+  background: var(--doda-soft);
+  color: var(--doda-accent);
+}
+.grid .nav-tile .ui-icon {
+  background: var(--doda-soft);
+}
+:root {
+  --doda-soft: color-mix(in srgb, var(--doda-accent) 12%, var(--doda-paper));
+}

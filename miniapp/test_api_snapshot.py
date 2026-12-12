@@ -230,6 +230,28 @@ class ApiSnapshot(unittest.TestCase):
             self.assertEqual(response["status"], 200, path)
             self.assertTrue(response["body"]["non_json"], path)
             self.assertGreater(response["body"]["length"], 50, path)
+        for path, expected in (("/app.js", "public, max-age=300"), ("/style.css", "public, max-age=300")):
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}")
+            with urllib.request.urlopen(req, timeout=15) as response:
+                self.assertEqual(response.headers["Cache-Control"], expected, path)
+
+    def test_bootstrap_returns_role_and_first_screen_together(self):
+        expected = {
+            "admin": ("admin", "home"),
+            "operations": ("operations", "staff_home"),
+            "business_all": ("business", "home"),
+            "manager": ("manager", "shop"),
+            "analytics": ("analytics", None),
+            "worker": ("operations", "staff_home"),
+        }
+        for name, uid in ROLES:
+            response = self.request("POST", "/api/bootstrap", uid)
+            self.assertEqual(response["status"], 200, name)
+            data = response["body"]["data"]
+            self.assertEqual(data["role"], expected[name][0], name)
+            self.assertEqual(data["initial_view"], expected[name][1], name)
+            if expected[name][1]:
+                self.assertIn("initial", data, name)
 
     def test_access_role_names(self):
         expected = {
