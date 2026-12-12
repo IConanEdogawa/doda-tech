@@ -691,12 +691,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def reply(self, status, obj, typ="application/json; charset=utf-8"):
+    def reply(self, status, obj, typ="application/json; charset=utf-8", cache_control="no-store"):
         b = json.dumps(obj, ensure_ascii=False).encode() if typ.startswith("application/json") else obj
         self.send_response(status)
         self.send_header("Content-Type", typ)
         self.send_header("Content-Length", str(len(b)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
@@ -704,11 +704,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/":
-            return self.reply(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
+            return self.reply(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8", "no-cache")
         if self.path == "/app.js":
-            return self.reply(200, (ROOT / "app.js").read_bytes(), "application/javascript; charset=utf-8")
+            return self.reply(
+                200,
+                (ROOT / "app.js").read_bytes(),
+                "application/javascript; charset=utf-8",
+                "public, max-age=300",
+            )
         if self.path == "/style.css":
-            return self.reply(200, (ROOT / "style.css").read_bytes(), "text/css; charset=utf-8")
+            return self.reply(200, (ROOT / "style.css").read_bytes(), "text/css; charset=utf-8", "public, max-age=300")
         if self.path == "/health":
             return self.reply(200, {"ok": True})
         self.reply(404, {"error": "Topilmadi"})
@@ -914,6 +919,31 @@ class Handler(BaseHTTPRequestHandler):
         with self._readonly() as connection:
             return data(connection, payload.get("view"), payload.get("start"), payload.get("end"), light=True)
 
+    def _bootstrap(self, user, role, full):
+        effective_role = "business" if full else role
+        initial_view = {
+            "admin": "home",
+            "business": "home",
+            "operations": "staff_home",
+            "manager": "shop",
+        }.get(effective_role)
+        result = {"role": effective_role, "uid": user["id"], "initial_view": initial_view}
+        if initial_view is None:
+            return result
+        with self._readonly() as connection:
+            if effective_role in ("admin", "business"):
+                result["initial"] = data(connection, "home", light=True)
+            elif effective_role == "operations":
+                result["initial"] = self._operations_view(connection, user, {"view": initial_view})
+            elif effective_role == "manager":
+                if worker_access.role(connection, user["id"], ADMIN) != "manager":
+                    raise PermissionError("Ruxsat yopilgan.")
+                result["initial"] = {
+                    **release.manager_view(connection),
+                    "credit_customers": shop_credit.view(connection, False),
+                }
+        return result
+
     def _admin_action(self, payload, user, role):
         with core.tx() as connection:
             return action(connection, user, payload.get("cmd"), payload.get("args"), payload.get("requestId"))
@@ -923,6 +953,8 @@ class Handler(BaseHTTPRequestHandler):
         check_paths = ("/api/customer_check", "/api/customer_check_send")
         if path == "/api/access":
             return {"role": "business" if full else role, "uid": user["id"]}
+        if path == "/api/bootstrap":
+            return self._bootstrap(user, role, full)
         if path == "/api/order_finance":
             return self._order_finance(payload, user)
         if full:
@@ -960,6 +992,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/customer_check_send",
                 "/api/analytics",
                 "/api/access",
+                "/api/bootstrap",
                 "/api/analytics_staff",
                 "/api/operations_staff",
                 "/api/order_finance",

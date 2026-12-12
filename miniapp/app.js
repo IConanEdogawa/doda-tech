@@ -6,6 +6,8 @@ let current = "home",
   busy = false,
   seq = 0,
   accessRole = "denied";
+const viewCache = new Map(),
+  VIEW_CACHE_MS = 30000;
 const el = (tag, txt, cls) => {
   let e = document.createElement(tag);
   if (txt !== undefined) e.textContent = txt;
@@ -68,7 +70,7 @@ function btn(parent, label, fn, cls) {
   return b;
 }
 const won = (x) => "₩" + Number(x).toLocaleString("en-US"),
-  usd = (x) => "$" + (Number(x) / 100).toFixed(2),
+  usd = (x) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(x) / 100),
   date = () =>
     new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Asia/Seoul",
@@ -76,7 +78,13 @@ const won = (x) => "₩" + Number(x).toLocaleString("en-US"),
       month: "2-digit",
       day: "2-digit",
     }).format(new Date());
-async function api(path, body) {
+async function api(path, body, options = {}) {
+  const cacheKey = path === "view" ? JSON.stringify(body) : null;
+  if (cacheKey && !options.force) {
+    const cached = viewCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < VIEW_CACHE_MS) return cached.data;
+    viewCache.delete(cacheKey);
+  }
   const ctl = new AbortController(),
     timer = setTimeout(
       () => ctl.abort(),
@@ -91,6 +99,12 @@ async function api(path, body) {
     });
     let j = await r.json();
     if (!r.ok) throw Error(j.error || "Server xatosi");
+    if (cacheKey) viewCache.set(cacheKey, { at: Date.now(), data: j.data });
+    if (
+      path === "action" ||
+      (["operations_staff", "analytics_staff"].includes(path) && body.op === "save")
+    )
+      viewCache.clear();
     return j.data;
   } catch (e) {
     if (e.name === "AbortError")
@@ -103,6 +117,27 @@ async function api(path, body) {
   } finally {
     clearTimeout(timer);
   }
+}
+function confirmAction(message) {
+  if (typeof tg?.showConfirm === "function")
+    return new Promise((resolve) => tg.showConfirm(message, resolve));
+  return Promise.resolve(window.confirm(message));
+}
+function applyTelegramTheme() {
+  const params = tg?.themeParams || {},
+    colors = {
+      "--doda-bg": params.bg_color,
+      "--doda-paper": params.secondary_bg_color,
+      "--doda-ink": params.text_color,
+      "--doda-muted": params.hint_color,
+      "--doda-accent": params.link_color,
+      "--doda-green": params.button_color,
+      "--doda-button-text": params.button_text_color,
+    };
+  for (const [key, value] of Object.entries(colors))
+    if (typeof value === "string" && /^#[\da-f]{6}$/i.test(value))
+      document.documentElement.style.setProperty(key, value);
+  document.documentElement.style.colorScheme = tg?.colorScheme === "dark" ? "dark" : "light";
 }
 function msg(t, cls = "error") {
   status.textContent = t;
@@ -206,7 +241,7 @@ function form(cmd, title, fields, view) {
       rid = crypto.randomUUID();
       last = key;
     }
-    if (!confirm("Amalni saqlaysizmi?")) return;
+    if (!(await confirmAction("Amalni saqlaysizmi?"))) return;
     busy = true;
     b.disabled = true;
     try {
@@ -248,7 +283,7 @@ function pickupDetails(c, e) {
       d,
       "Olinmagan yuklarga qaytarish",
       async () => {
-        if (busy || !confirm(e.qty + " dona mahsulotni ombordan olinmagan yuklarga qaytarasizmi?"))
+        if (busy || !(await confirmAction(e.qty + " dona mahsulotni ombordan olinmagan yuklarga qaytarasizmi?")))
           return;
         busy = true;
         try {
@@ -278,7 +313,7 @@ function bankName(b) {
       nh: "NH Nonghyup",
       toss: "Toss",
       bc: "BC",
-    }[b] || b.toUpperCase()
+    }[String(b).toLowerCase()] || String(b).toUpperCase()
   );
 }
 function bankCard(b, v) {
@@ -828,7 +863,7 @@ function editProduct(x, view) {
       key = k;
       rid = crypto.randomUUID();
     }
-    if (!confirm("Mahsulot ma’lumotlari o‘zgartirilsinmi?")) return;
+    if (!(await confirmAction("Mahsulot ma’lumotlari o‘zgartirilsinmi?"))) return;
     busy = true;
     b.disabled = true;
     try {
@@ -855,7 +890,7 @@ function chooseCompany(parent, name, subtitle, fn) {
 }
 function expenseDates(parent, d) {
   let details = add(parent, "details", undefined, "card expense-dates");
-  add(details, "summary", d.start + " — " + d.end + " ▾");
+  add(details, "summary", d.start + " — " + d.end);
   let a = add(details, "div", undefined, "period-presets");
   for (let [label, key] of [
     ["Bugun", "today"],
@@ -1290,7 +1325,7 @@ function exportDraft(d, customer = null) {
       rid = crypto.randomUUID();
       last = key;
     }
-    if (!confirm("Sotuvni saqlab, mahsulotlarni ombordan ayirasizmi?")) return;
+    if (!(await confirmAction("Sotuvni saqlab, mahsulotlarni ombordan ayirasizmi?"))) return;
     busy = true;
     save.disabled = true;
     try {
@@ -1508,12 +1543,15 @@ function renderCustomers(d) {
   let h = add(root, "div", undefined, "hero");
   add(h, "small", x.balance < 0 ? "Oldindan to‘lov" : "Joriy qarz");
   add(h, "h1", usd(Math.abs(x.balance)));
-  add(h, "small", "Jami berilgan: " + usd(x.spent) + " · To‘langan: " + usd(x.paid));
-  add(h, "small", "Oxirgi yuk: " + (x.last_sale || "—") + " · To‘lov: " + (x.last_payment || "—"));
-  if (d.stock.length) btn(root, "+ Yangi yuk berish", () => exportDraft(d, x), "primary");
-  else add(root, "small", "Omborda sotish uchun mahsulot yo‘q.");
-  if (x.balance > 0) btn(root, "+ To‘lov kiritish", () => customerPay(x), "primary");
-  btn(root, "Rasm chek / hisob-kitob", () => customerCheck(x), "primary");
+  let summary = add(h, "div", undefined, "customer-summary");
+  add(summary, "small", "Jami berilgan: " + usd(x.spent) + " · To‘langan: " + usd(x.paid));
+  add(summary, "small", "Oxirgi yuk: " + (x.last_sale || "—"));
+  add(summary, "small", "Oxirgi to‘lov: " + (x.last_payment || "—"));
+  let actions = add(root, "div", undefined, "customer-actions");
+  if (d.stock.length) btn(actions, "+ Yangi yuk berish", () => exportDraft(d, x), "primary");
+  else add(actions, "small", "Omborda sotish uchun mahsulot yo‘q.");
+  if (x.balance > 0) btn(actions, "+ To‘lov kiritish", () => customerPay(x), "primary");
+  btn(actions, "Rasm chek / hisob-kitob", () => customerCheck(x), "primary");
   let p = add(root, "details", undefined, "card");
   add(p, "summary", "To‘lovlar tarixi (" + x.payments.length + ")");
   for (let t of [...x.payments].reverse()) {
@@ -1627,7 +1665,7 @@ function customerPay(x) {
       rid = crypto.randomUUID();
       key = k;
     }
-    if (!confirm("To‘lov umumiy qarzdan ayrilsinmi?")) return;
+    if (!(await confirmAction("To‘lov umumiy qarzdan ayrilsinmi?"))) return;
     busy = true;
     save.disabled = true;
     try {
@@ -1665,7 +1703,7 @@ function customerCheck(x, id = null) {
     "PNG rasmni botga yuborish",
     async () => {
       if (busy) return;
-      if (!confirm("Chek o‘zingizning Telegram bot chatingizga yuborilsinmi?")) return;
+      if (!(await confirmAction("Chek o‘zingizning Telegram bot chatingizga yuborilsinmi?"))) return;
       busy = true;
       send.disabled = true;
       try {
@@ -1716,9 +1754,9 @@ function mainNav(v) {
   selectedCenterCompany = null;
   show(v);
 }
-async function show(v) {
+async function show(v, options = {}) {
   document.body.dataset.view = v;
-  if (accessRole === "operations") return showOperations(v);
+  if (accessRole === "operations") return showOperations(v, options);
   if (v === "operations_staff" && accessRole === "admin") return operationsPanel();
   if (accessRole === "analytics") v = "analytics";
   if (accessRole === "manager") v = "shop";
@@ -1744,7 +1782,7 @@ async function show(v) {
   root.replaceChildren();
   msg("Yuklanmoqda…", "muted");
   try {
-    let d = await api("view", {
+    const request = {
       view:
         v === "expenses"
           ? "expense_center"
@@ -1758,7 +1796,12 @@ async function show(v) {
           : v === "profit" && profitPeriod
             ? profitPeriod
             : {}),
-    });
+    };
+    let d;
+    if (Object.hasOwn(options, "initial") && options.initial_view === request.view) {
+      d = options.initial;
+      viewCache.set(JSON.stringify(request), { at: Date.now(), data: d });
+    } else d = await api("view", request, { force: options.force });
     if (n !== seq) return;
     if (v === "banks" && !companies.length) {
       let h = await api("view", { view: "home" });
@@ -1908,15 +1951,17 @@ async function boot() {
   }
   tg.ready();
   tg.expand();
+  applyTelegramTheme();
+  tg.onEvent?.("themeChanged", applyTelegramTheme);
   try {
-    let a = await api("access", {});
+    let a = await api("bootstrap", {});
     accessRole = a.role;
     if (a.role === "denied") {
       msg("Ruxsat yo‘q. Telegram ID: " + a.uid + ". Administratorga yuboring.");
       return;
     }
     refresh.hidden = false;
-    refresh.onclick = () => show(current);
+    refresh.onclick = () => show(current, { force: true });
     if (["admin", "business"].includes(a.role)) {
       nav.style.display = "";
       let shortcuts = [
@@ -1933,9 +1978,12 @@ async function boot() {
       document
         .querySelectorAll("[data-view]")
         .forEach((b) => (b.onclick = () => mainNav(b.dataset.view)));
-      show("home");
-    } else
-      show(a.role === "manager" ? "shop" : a.role === "operations" ? "staff_home" : "analytics");
+      show("home", { initial_view: a.initial_view, initial: a.initial });
+    } else if (a.role === "manager")
+      show("shop", { initial_view: a.initial_view, initial: a.initial });
+    else if (a.role === "operations")
+      showOperations("staff_home", { initial_view: a.initial_view, initial: a.initial });
+    else show("analytics");
   } catch (e) {
     msg(e.message);
   }
@@ -1943,10 +1991,14 @@ async function boot() {
 
 function renderAnalytics() {
   add(root, "h2", "Mahsulotlar analitikasi");
-  if (accessRole === "admin") btn(root, "Xodimlar ruxsati", () => operationsPanel());
-  btn(root, "Rasm orqali qidirish · Telegram bot", () => {
-    if (accessRole === "admin")
-      alert("Botda Mahsulotlar analitikasi tugmasini tanlab, rasm yuboring.");
+  const actions = add(root, "div", undefined, "analytics-actions");
+  if (accessRole === "admin")
+    btn(actions, "Xodimlar ruxsati", () => operationsPanel());
+  btn(actions, "Rasm orqali qidirish · Telegram bot", () => {
+    if (accessRole === "admin" && typeof tg.showAlert === "function") {
+      tg.showAlert("Botda Mahsulotlar analitikasi tugmasini tanlab, rasm yuboring.", () => tg.close());
+      return;
+    }
     tg.close();
   });
   add(
@@ -2099,7 +2151,7 @@ function staffPanel() {
           showName.checked = !!r.show_customer;
         });
         btn(c, r.enabled ? "Ruxsatni yopish" : "Ruxsatni ochish", async () => {
-          if (!confirm("Ruxsat o‘zgartirilsinmi?")) return;
+          if (!(await confirmAction("Ruxsat o‘zgartirilsinmi?"))) return;
           try {
             await api("analytics_staff", {
               op: "save",
@@ -2260,7 +2312,7 @@ function renderSettings() {
 function renderProfit(d) {
   if (d.start) {
     let f = add(root, "details", undefined, "card");
-    add(f, "summary", d.start + " — " + d.end + " ▾");
+    add(f, "summary", d.start + " — " + d.end);
     let a = add(f, "div", undefined, "period-presets");
     for (let [label, key] of [
       ["Shu oy", "month"],
@@ -2612,12 +2664,12 @@ async function operationsPanel() {
       "small",
       "To‘liq biznes huquqi barcha kompaniyalarga tatbiq etiladi, mijozlar, sotuvlar, foyda va do‘kon ham ochiladi. Xodim ruxsatlari va Excel havolasi faqat egaga qoladi.",
     );
-    rights.business_all.onchange = () => {
+    rights.business_all.onchange = async () => {
       if (rights.business_all.checked) {
         if (
-          !confirm(
+          !(await confirmAction(
             "Barcha kompaniyalar va moliyaviy ma’lumotlarni ko‘rish hamda tahrirlash huquqini berasizmi?",
-          )
+          ))
         ) {
           rights.business_all.checked = false;
           return;
@@ -2629,7 +2681,7 @@ async function operationsPanel() {
     b.type = "submit";
     p.onsubmit = async (e) => {
       e.preventDefault();
-      if (busy || !confirm("Ruxsatni saqlaysizmi?")) return;
+      if (busy || !(await confirmAction("Ruxsatni saqlaysizmi?"))) return;
       busy = true;
       b.disabled = true;
       try {
@@ -2688,7 +2740,7 @@ async function operationsPanel() {
     if (n === seq) msg(e.message);
   }
 }
-async function showOperations(v) {
+async function showOperations(v, options = {}) {
   document.body.dataset.view = v;
   if (v === "analytics") {
     current = v;
@@ -2720,10 +2772,15 @@ async function showOperations(v) {
   root.replaceChildren();
   msg("Yuklanmoqda…", "muted");
   try {
-    let d = await api("view", {
+    const request = {
       view: ["customers", "sales"].includes(v) ? "export_sales" : v,
       ...(v === "profit" && profitPeriod ? profitPeriod : {}),
-    });
+    };
+    let d;
+    if (Object.hasOwn(options, "initial") && options.initial_view === request.view) {
+      d = options.initial;
+      viewCache.set(JSON.stringify(request), { at: Date.now(), data: d });
+    } else d = await api("view", request, { force: options.force });
     if (n !== seq) return;
     msg("", "muted");
     if (v === "staff_home") {
@@ -2914,7 +2971,7 @@ async function showOperations(v) {
             "card",
             "Karta qo‘shish",
             [
-              ["Bank", bs.map((x) => [String(x.id), x.company + " · " + x.bank])],
+              ["Bank", bs.map((x) => [String(x.id), x.company + " · " + bankName(x.bank)])],
               ["Egasi", ""],
               ["Birinchi 8", ""],
               ["Oxirgi 4", ""],
@@ -2927,7 +2984,7 @@ async function showOperations(v) {
       root,
       d,
       (x) => {
-        let c = card(x.model || x.bank || x.description, [
+        let c = card(x.model || (x.bank ? bankName(x.bank) : "") || x.description, [
           x.company,
           x.store || "",
           x.dt || "",
@@ -3008,7 +3065,7 @@ async function showOperations(v) {
                   x.kind === "credit" ? "pay" : "deposit",
                   "Bank amali",
                   [
-                    ["Bank", [[String(x.id), x.company + " · " + x.bank]]],
+                    ["Bank", [[String(x.id), x.company + " · " + bankName(x.bank)]]],
                     ["Summa KRW", ""],
                     ["Sana", date()],
                   ],
@@ -3025,7 +3082,7 @@ async function showOperations(v) {
                   "edit_bank",
                   "Bankni tahrirlash",
                   [
-                    ["Bank", [[String(x.id), x.bank]]],
+                    ["Bank", [[String(x.id), bankName(x.bank)]]],
                     ["Bank nomi", x.bank],
                     ["Limit", String(x.limit_krw)],
                     ["Boshlang‘ich qarz", String(x.opening)],
