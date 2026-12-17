@@ -1,0 +1,19 @@
+.sales-summary,
+.sales-list,
+.sales-card {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sales-summary strong {
+  font-size: 18px;
+}
+
+.sales-statement {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--muted);
+  font-size: 12px;
+}

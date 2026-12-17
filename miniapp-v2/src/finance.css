@@ -1,0 +1,32 @@
+.finance-summary,
+.finance-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.finance-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.finance-summary-card,
+.finance-card {
+  display: grid;
+  gap: 6px;
+}
+
+.finance-summary-card span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.finance-summary-card strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.finance-card-line {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}

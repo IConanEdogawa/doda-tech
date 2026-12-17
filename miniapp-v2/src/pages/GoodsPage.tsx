@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useNavigate, useParams, type NavigateFunction } from "react-router-dom";
 
-import { api } from "../api";
+import { api, newRequestId } from "../api";
 import { featuresFor, type Feature } from "../catalog";
 import { GoodsCard } from "../components/GoodsCard";
 import { SearchBar } from "../components/SearchBar";
 import { SegmentedTabs, type GoodsTab } from "../components/SegmentedTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { Button } from "../components/ui";
-import { messageOf, won } from "../format";
+import { ActionSheet } from "../components/ActionSheet";
+import { formatDate, messageOf, safeWon } from "../format";
 import {
   GOODS_VIEWS,
   canSeePrices,
+  companyName,
   matchesQuery,
   paramsOf,
   searchHaystack,
@@ -38,6 +40,11 @@ export function GoodsPage() {
   const tabs = useMemo<GoodsTab[]>(() => {
     const goods = featuresFor("goods", session);
     return SECTION_ORDER.map((id) => goods.find((feature) => feature.id === id))
+      .filter((feature) => {
+        if (!feature) return false;
+        if (feature.id === "history" && session.role === "operations" && !session.rights.includes("business_all")) return false;
+        return true;
+      })
       .filter((feature): feature is Feature => Boolean(feature))
       .map((feature) => ({ id: feature.id, label: feature.title }));
   }, [session]);
@@ -113,18 +120,30 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
         setData(Array.isArray(response) ? response : []);
       })
       .catch((loadError: unknown) => {
-        if (!cancelled) setError(messageOf(loadError));
+        if (!cancelled) {
+          if (section === "history" && typeof loadError === "object" && loadError !== null && "status" in loadError && (loadError as { status?: number }).status === 403) {
+            setError("Bu bo‘limga ruxsat yo‘q.");
+          } else {
+            setError(messageOf(loadError));
+          }
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [section, reload]);
 
+  useEffect(() => {
+    const onReload = () => setReload((value) => value + 1);
+    window.addEventListener("doda-reload", onReload);
+    return () => window.removeEventListener("doda-reload", onReload);
+  }, []);
+
   const companies = useMemo(() => {
     const names = new Set<string>();
     for (const item of data ?? []) {
-      const name = (item as { company_name?: unknown }).company_name;
-      if (typeof name === "string" && name.trim()) names.add(name);
+      const name = companyName(item as Record<string, unknown>);
+      if (name) names.add(name);
     }
     return [...names].sort((a, b) => a.localeCompare(b, "uz"));
   }, [data]);
@@ -134,8 +153,8 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
   const filtered = useMemo(
     () =>
       (data ?? []).filter((item) => {
-        const record = item as { company_name?: unknown };
-        if (activeCompany !== ALL_COMPANIES && record.company_name !== activeCompany) return false;
+        const record = item as Record<string, unknown>;
+        if (activeCompany !== ALL_COMPANIES && companyName(record) !== activeCompany) return false;
         return matchesQuery(searchHaystack(section, item), query);
       }),
     [data, section, query, activeCompany],
@@ -178,7 +197,9 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
           ))}
         </div>
       </div>
-      {error ? (
+      {error === "Bu bo‘limga ruxsat yo‘q." ? (
+        <EmptyState title={error} />
+      ) : error ? (
         <ErrorState message={error} onRetry={() => setReload((value) => value + 1)} />
       ) : data === null ? (
         <LoadingState />
@@ -194,7 +215,7 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
             <ul className="list goods-list">
               {filtered.slice(0, shownCount).map((item) => (
                 <li key={itemKey(section, item)}>
-                  <SectionCard section={section} item={item} prices={prices} navigate={navigate} />
+                  <SectionCard section={section} item={item} prices={prices} navigate={navigate} session={session} />
                 </li>
               ))}
             </ul>
@@ -217,43 +238,170 @@ function SectionCard({
   item,
   prices,
   navigate,
+  session,
 }: {
   section: GoodsSection;
   item: unknown;
   prices: boolean;
   navigate: NavigateFunction;
+  session: ReturnType<typeof useSession>;
 }): ReactNode {
   if (section === "pending") {
     const pickup = item as PickupItem;
-    return (
-      <GoodsCard
-        title={pickup.model}
-        subtitle={`${pickup.company_name} · ${pickup.store} · #${pickup.number}`}
-        amount={`Qolgan: ${pickup.remaining} dona`}
-      />
-    );
+    const canPick = session.role === "admin" || session.role === "business" || session.rights.includes("pick");
+    if (!canPick) {
+      return (
+        <GoodsCard
+          title={pickup.model}
+          subtitle={`${companyName(pickup)} · ${pickup.store} · #${pickup.number}`}
+          amount={`Qolgan: ${pickup.remaining} dona`}
+        />
+      );
+    }
+    return <PendingPickupCard pickup={pickup} />;
   }
   if (section === "orders") {
     const order = item as OrderItem;
     return (
       <GoodsCard
         title={order.model}
-        subtitle={`${order.company_name} · ${order.dt} · #${order.number} · ${order.qty} dona`}
-        amount={prices ? won(order.cost) : undefined}
+        subtitle={`${companyName(order)} · ${formatDate(order.dt)} · #${order.number} · ${order.qty} dona`}
+        amount={prices ? safeWon(order.cost) : undefined}
         chips={order.canceled > 0 ? ["Bekor qilingan"] : undefined}
         onClick={() => navigate(`/tovarlar/lot/${order.id}`)}
       />
     );
   }
   const history = item as HistoryItem;
+  const canUndo = !history.reversed && (history.can_undo || session.role === "admin" || session.role === "business");
+  if (!canUndo) {
+    return (
+      <GoodsCard
+        title={history.model}
+        subtitle={`${history.worker} · ${formatDate(history.dt)} · #${history.number}`}
+        amount={`${history.qty} dona`}
+        chips={history.reversed ? ["Qaytarilgan"] : undefined}
+      />
+    );
+  }
+  return <HistoryCard history={history} />;
+}
+
+function PendingPickupCard({ pickup }: { pickup: PickupItem }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState("");
+
+  const openSheet = () => {
+    setRequestId(newRequestId());
+    setError(null);
+    setOpen(true);
+  };
+
+  const submit = async (values: Record<string, string>) => {
+    const quantity = Number(values.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setError("Soni musbat son bo‘lishi kerak.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api("action", { cmd: "pick", args: [pickup.id, quantity], requestId });
+      setOpen(false);
+      showToast("✓ Saqlandi");
+      window.dispatchEvent(new Event("doda-reload"));
+    } catch (actionError: unknown) {
+      setError(messageOf(actionError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <GoodsCard
-      title={history.model}
-      subtitle={`${history.worker} · ${history.dt} · #${history.number}`}
-      amount={`${history.qty} dona`}
-      chips={history.reversed ? ["Qaytarilgan"] : undefined}
-    />
+    <>
+      <GoodsCard
+        title={pickup.model}
+        subtitle={`${companyName(pickup)} · ${pickup.store} · #${pickup.number}`}
+        amount={`Qolgan: ${pickup.remaining} dona`}
+      >
+        <div className="goods-actions">
+          <Button size="m" onClick={openSheet}>Olindi</Button>
+        </div>
+      </GoodsCard>
+      <ActionSheet
+        open={open}
+        title="Yukni olindi qilish"
+        submitLabel="Olindi"
+        fields={[{ name: "quantity", label: "Soni", type: "number", value: pickup.remaining }]}
+        busy={busy}
+        error={error}
+        onClose={() => setOpen(false)}
+        onSubmit={(values) => void submit(values)}
+      />
+    </>
   );
+}
+
+function HistoryCard({ history }: { history: HistoryItem }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [requestId, setRequestId] = useState("");
+
+  const openSheet = () => {
+    setRequestId(newRequestId());
+    setError(null);
+    setOpen(true);
+  };
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("action", { cmd: "undo_pick", args: [history.id], requestId });
+      setOpen(false);
+      showToast("✓ Saqlandi");
+      window.dispatchEvent(new Event("doda-reload"));
+    } catch (actionError: unknown) {
+      setError(messageOf(actionError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <GoodsCard
+        title={history.model}
+        subtitle={`${history.worker} · ${formatDate(history.dt)} · #${history.number}`}
+        amount={`${history.qty} dona`}
+      >
+        <div className="goods-actions">
+          <Button variant="tinted" size="m" onClick={openSheet}>Olinmagan yuklarga qaytarish</Button>
+        </div>
+      </GoodsCard>
+      <ActionSheet
+        open={open}
+        title="Qabulni qaytarish"
+        submitLabel="Qaytarish"
+        hint="Bu qabul olinmagan yuklarga qaytariladi."
+        busy={busy}
+        error={error}
+        onClose={() => setOpen(false)}
+        onSubmit={() => void submit()}
+      />
+    </>
+  );
+}
+
+function showToast(text: string): void {
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.textContent = text;
+  document.body.appendChild(toast);
+  window.setTimeout(() => toast.remove(), 2400);
 }
 
 function StockGroups({ groups, prices }: { groups: [string, StockItem[]][]; prices: boolean }) {
@@ -271,12 +419,15 @@ function StockGroups({ groups, prices }: { groups: [string, StockItem[]][]; pric
 function StockGroup({ model, items, prices }: { model: string; items: StockItem[]; prices: boolean }) {
   const [open, setOpen] = useState(false);
   const total = items.reduce((sum, item) => sum + item.available, 0);
-  const totalCost = items.reduce((sum, item) => sum + item.cost * item.available, 0);
+  const totalCost = items.reduce((sum, item) => {
+    return typeof item.cost === "number" && Number.isFinite(item.cost) ? sum + item.cost * item.available : sum;
+  }, 0);
+  const canShowCost = prices && items.some((item) => typeof item.cost === "number" && Number.isFinite(item.cost));
   return (
     <GoodsCard
       title={model}
       subtitle={`${total} dona`}
-      amount={prices ? won(totalCost) : undefined}
+      amount={canShowCost ? safeWon(totalCost) : undefined}
       onClick={() => setOpen((value) => !value)}
     >
       {open ? (
@@ -285,7 +436,7 @@ function StockGroup({ model, items, prices }: { model: string; items: StockItem[
             <li key={item.id} className="goods-detail-item">
               <span className="goods-params">{paramsOf(item)}</span>
               <span className="row-sub">
-                Omborda: {item.available} dona · {item.company_name}
+                Omborda: {item.available} dona · {companyName(item)}
               </span>
             </li>
           ))}

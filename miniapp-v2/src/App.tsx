@@ -10,7 +10,12 @@ import { FeaturePage } from "./pages/FeaturePage";
 import { GoodsPage } from "./pages/GoodsPage";
 import { HomePage } from "./pages/HomePage";
 import { OrderPage } from "./pages/OrderPage";
-import { SectionPage } from "./pages/SectionPage";
+import { SearchPage } from "./pages/SearchPage";
+import { FinancePage } from "./pages/FinancePage";
+import { SalesPage } from "./pages/SalesPage";
+import { CustomerPage } from "./pages/CustomerPage";
+import { MorePage } from "./pages/MorePage";
+import { ReportPage } from "./pages/ReportPage";
 import { SessionProvider, useSession } from "./session";
 
 export function App() {
@@ -56,16 +61,19 @@ function Access() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<HomePage />} />
+        <Route path="qidiruv" element={<SearchPage />} />
         <Route path="bosh/:featureId" element={<FeaturePage tab="home" />} />
         <Route path="tovarlar" element={<GoodsPage />} />
         <Route path="tovarlar/lot/:lotId" element={<OrderPage />} />
         <Route path="tovarlar/:featureId" element={<GoodsPage />} />
-        <Route path="savdo" element={<SectionPage tab="sales" />} />
-        <Route path="savdo/:featureId" element={<FeaturePage tab="sales" />} />
-        <Route path="moliya" element={<SectionPage tab="finance" />} />
-        <Route path="moliya/:featureId" element={<FeaturePage tab="finance" />} />
-        <Route path="koproq" element={<SectionPage tab="more" />} />
-        <Route path="koproq/:featureId" element={<FeaturePage tab="more" />} />
+        <Route path="savdo" element={<SalesPage />} />
+        <Route path="savdo/:featureId" element={<SalesPage />} />
+        <Route path="savdo/mijoz/:name" element={<CustomerPage />} />
+        <Route path="moliya" element={<FinancePage />} />
+        <Route path="moliya/:featureId" element={<FinancePage />} />
+        <Route path="koproq" element={<MorePage />} />
+        <Route path="koproq/:featureId" element={<MorePage />} />
+        <Route path="koproq/hisobot" element={<ReportPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
