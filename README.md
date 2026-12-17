@@ -26,6 +26,45 @@
 
 `operations.py`, `analytics.py` и `worker_access.py` в `miniapp/` — тонкие реэкспорты тех же файлов из каталога бота. Оба пути импорта остаются рабочими. Файл рядом с реэкспортом (например `legacy_prices.json`) по-прежнему ищется рядом с модулем, который импортировали.
 
+`miniapp-v2/` — новая оболочка (React, TypeScript, Vite, `@tma.js/sdk-react`, `@telegram-apps/telegram-ui`). Старые `index.html`, `app.js` и `style.css` не меняются. `miniapp.py` отдаёт сборку отдельно по адресу `/v2/`. Сейчас там каркас: пять вкладок на узбекском (Bosh sahifa, Tovarlar, Savdo, Moliya, Ko‘proq), роль из `/api/bootstrap` и один экран чтения. Экраны действий ещё не перенесены.
+
+Сборка:
+
+```bash
+cd miniapp-v2
+npm ci
+npm run build
+```
+
+Каталог `miniapp-v2/dist/` в git не входит. Пока сборки нет, `/v2/` отвечает 404, а `/`, `/app.js` и `/style.css` работают как раньше.
+
+Локальный запуск против уже существующей SQLite. Мини-приложение файл базы не создаёт и Excel не вызывает. В каталоге `DODA_DATA` должен лежать `doda_business_v100.db`:
+
+```bash
+export DODA_DATA=/path/to/dir
+export TELEGRAM_BOT_TOKEN=...
+export ADMIN_ID=...
+PYTHONPATH=bot python miniapp/miniapp.py
+```
+
+Сервер слушает `http://127.0.0.1:8765/`. Старое приложение — `/`, новая оболочка — `/v2/`. В обычном браузере без Telegram API отклонит запрос: сборка по умолчанию не содержит локальный вход.
+
+Локальный вход без Telegram выключен, пока явно не заданы переменные ниже. На сервере их не ставить. Даже если флаг включён, такой вход принимается только с localhost, с заголовком Origin `http://127.0.0.1` или `http://localhost`, и не принимается для `https://app.mkhold.com`, при `X-Forwarded-Proto: https` и при чужом `X-Forwarded-For`.
+
+```bash
+# терминал 1 — API
+export DODA_MINIAPP_DEV=1
+PYTHONPATH=bot python miniapp/miniapp.py
+
+# терминал 2 — оболочка с экраном выбора ID
+cd miniapp-v2
+VITE_DODA_DEV=1 npm run dev
+```
+
+Открыть `http://127.0.0.1:5173/v2/`. Роль читается из базы по введённому Telegram ID. Подписи Administrator 100, Biznes 203, Operatsiya 201, Ishchi 202, Do‘kon menejeri 204 и Analitika 205 совпадают только с пользователями из `miniapp/test_api_snapshot.py`. Для своей базы введите её ID.
+
+`VITE_DODA_DEV=1 npm run build` нужен лишь чтобы открыть уже собранный `/v2/` в браузере на localhost; без `DODA_MINIAPP_DEV=1` сервер этот вход всё равно отвергает. Обычный `npm run build` собирает оболочку для Telegram.
+
 ### Excel
 
 `excel/cloud_preview.py` скачивает xlsx с OneDrive, переносит правки из книги в базу и заливает книгу обратно. Логика записи Excel → база (`editable_workbook.py`, `direct_workbook.py`, `unified_workbook.py`) в этом изменении только отформатирована.

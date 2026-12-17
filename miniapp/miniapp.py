@@ -13,7 +13,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import BoundedSemaphore
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import core
 import customer_v2
@@ -686,6 +686,79 @@ class MiniServer(ThreadingHTTPServer):
 # Business-wide delegation excludes owner/permission administration, even for all companies.
 OWNER_ONLY = {"company", "shop_manager", "set_excel_url"}
 
+# Built by miniapp-v2. Missing until `npm run build`; the old app does not use it.
+V2_DIST = ROOT.parent / "miniapp-v2" / "dist"
+_V2_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".json": "application/json; charset=utf-8",
+    ".map": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+    ".ico": "image/x-icon",
+    ".txt": "text/plain; charset=utf-8",
+}
+
+
+def _loopback_name(value: str) -> bool:
+    text = value.strip().lower()
+    if not text:
+        return False
+    if text.startswith("["):
+        end = text.find("]")
+        host = text[1:end] if end > 1 else ""
+    else:
+        host = text.split(":", 1)[0]
+    return host in {"localhost", "127.0.0.1", "::1"}
+
+
+def _forwarded_blocks_dev(headers) -> bool:
+    proto = (headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+    if proto and proto != "http":
+        return True
+    forwarded_host = headers.get("X-Forwarded-Host")
+    if forwarded_host and not _loopback_name(forwarded_host.split(",")[0]):
+        return True
+    forwarded_for = headers.get("X-Forwarded-For")
+    if forwarded_for and any(not _loopback_name(item) for item in forwarded_for.split(",")):
+        return True
+    return bool(headers.get("Forwarded"))
+
+
+def _v2_target(url_path: str):
+    root = V2_DIST.resolve()
+    if not root.is_dir():
+        return None
+    relative = "index.html" if url_path == "/v2/" else unquote(url_path.removeprefix("/v2/")).strip("/")
+    if not relative:
+        relative = "index.html"
+    if relative.startswith(("/", "\\")) or "\\" in relative or "\x00" in relative:
+        return None
+    candidate = (root / relative).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError:
+        return None
+    if candidate.is_file():
+        return candidate
+    # Client routes have no file suffix. A missing asset stays 404.
+    if Path(relative).suffix:
+        return None
+    index = root / "index.html"
+    return index if index.is_file() else None
+
+
+def _v2_cache(path: Path) -> str:
+    if path.name == "index.html":
+        return "no-cache"
+    if "assets" in path.parts:
+        return "public, max-age=31536000, immutable"
+    return "no-cache"
+
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -716,7 +789,39 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, (ROOT / "style.css").read_bytes(), "text/css; charset=utf-8", "public, max-age=300")
         if self.path == "/health":
             return self.reply(200, {"ok": True})
+        url_path = urlsplit(self.path).path
+        if url_path == "/v2" or url_path.startswith("/v2/"):
+            return self._serve_v2(url_path)
         self.reply(404, {"error": "Topilmadi"})
+
+    def _redirect(self, location):
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def _serve_v2(self, url_path):
+        if url_path == "/v2":
+            return self._redirect("/v2/")
+        target = _v2_target(url_path)
+        if target is None:
+            return self.reply(404, {"error": "Topilmadi"})
+        typ = _V2_TYPES.get(target.suffix.lower(), "application/octet-stream")
+        return self.reply(200, target.read_bytes(), typ, _v2_cache(target))
+
+    def _dev_browser(self):
+        """Localhost browser login. Off unless DODA_MINIAPP_DEV=1, and never for the public origin."""
+        if os.environ.get("DODA_MINIAPP_DEV") != "1":
+            return False
+        if self.client_address[0] not in {"127.0.0.1", "::1"}:
+            return False
+        if not _loopback_name(self.headers.get("Host") or ""):
+            return False
+        origin = urlsplit(self.headers.get("Origin") or "")
+        if origin.scheme != "http" or not _loopback_name(origin.hostname or ""):
+            return False
+        return not _forwarded_blocks_dev(self.headers)
 
     def _readonly(self):
         connection = core.conn()
@@ -998,14 +1103,19 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/order_finance",
             ):
                 return self.reply(404, {"error": "Topilmadi"})
-            if self.headers.get("Origin") != ORIGIN:
+            dev_browser = self._dev_browser()
+            if not dev_browser and self.headers.get("Origin") != ORIGIN:
                 raise PermissionError("Ilovani Telegramdan oching.")
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 32000:
                 raise ValueError("So‘rov hajmi noto‘g‘ri.")
             self.connection.settimeout(10)
             payload = json.loads(self.rfile.read(length))
-            user = verify(payload.get("initData"), TOKEN)
+            user = _dev_user(payload) if dev_browser else None
+            if user is None:
+                if self.headers.get("Origin") != ORIGIN:
+                    raise PermissionError("Ilovani Telegramdan oching.")
+                user = verify(payload.get("initData"), TOKEN)
             with closing(core.conn()) as connection:
                 connection.execute("PRAGMA query_only=ON")
                 role = worker_access.role(connection, user["id"], ADMIN)
@@ -1020,7 +1130,18 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": "Server xatosi. Keyinroq qayta urinib ko‘ring."})
 
 
+def _dev_user(payload):
+    if not isinstance(payload, dict) or "initData" in payload or "devUser" not in payload:
+        return None
+    dev_user = payload.get("devUser")
+    if type(dev_user) is not int or dev_user <= 0:
+        raise PermissionError("Kirish tasdiqlanmadi. Ilovani qayta oching.")
+    return {"id": dev_user, "first_name": "Dev"}
+
+
 if __name__ == "__main__":
+    if os.environ.get("DODA_MINIAPP_DEV") == "1":
+        logging.warning("DODA_MINIAPP_DEV=1: localhost browser login is enabled. Never set this on a server.")
     if not TOKEN or not ADMIN or not core.DB.is_file():
         raise SystemExit("Bot konfiguratsiyasi yoki baza topilmadi.")
     with closing(core.conn()) as connection:
