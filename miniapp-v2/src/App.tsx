@@ -7,7 +7,9 @@ import { Shell } from "./components/Shell";
 import { Gate } from "./components/ui";
 import { DeniedPage } from "./pages/DeniedPage";
 import { FeaturePage } from "./pages/FeaturePage";
+import { GoodsPage } from "./pages/GoodsPage";
 import { HomePage } from "./pages/HomePage";
+import { OrderPage } from "./pages/OrderPage";
 import { SectionPage } from "./pages/SectionPage";
 import { SessionProvider, useSession } from "./session";
 
@@ -55,8 +57,9 @@ function Access() {
       <Route element={<Shell />}>
         <Route index element={<HomePage />} />
         <Route path="bosh/:featureId" element={<FeaturePage tab="home" />} />
-        <Route path="tovarlar" element={<SectionPage tab="goods" />} />
-        <Route path="tovarlar/:featureId" element={<FeaturePage tab="goods" />} />
+        <Route path="tovarlar" element={<GoodsPage />} />
+        <Route path="tovarlar/lot/:lotId" element={<OrderPage />} />
+        <Route path="tovarlar/:featureId" element={<GoodsPage />} />
         <Route path="savdo" element={<SectionPage tab="sales" />} />
         <Route path="savdo/:featureId" element={<FeaturePage tab="sales" />} />
         <Route path="moliya" element={<SectionPage tab="finance" />} />
