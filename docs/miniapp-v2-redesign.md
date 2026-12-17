@@ -6,11 +6,11 @@
 Основа: \`main\` после PR #5 и #6 (каркас v2 в \`miniapp-v2/\`), старое приложение \`miniapp/app.js\`, план \`miniapp-redesign-plan.md\`.
 Статус: код по этой инструкции меняется только после одобрения владельцем макетов (шаг A).
 
-> **Следующий шаг для исполнителя: [NEXT_STEP.md](NEXT_STEP.md)** (шаг 2a: Tovarlar — списки, поиск внутри раздела и карточка заказа).
+> **Следующий шаг для исполнителя: [NEXT_STEP.md](NEXT_STEP.md)** (части 1–7: исправления 2a, 2b, Moliya, Savdo, главная, Ko‘proq, отчёты и журнал).
 >
 > Исходный план (инвентаризация функций, проблемы навигации, глюки в коде): [miniapp-v2-plan.md](miniapp-v2-plan.md)
 
-## Статус (17.12.2026, после шага B1)
+## Статус (17.12.2026, после шага 2a)
 
 Обозначения: ✅ сделано · 🟡 частично · ⬜ не начато.
 
@@ -20,7 +20,7 @@
 |---|---|---|
 | A. Макеты | ⬜ | Макетов-картинок нет. Владелец вместо них прислал свою переработку стиля |
 | B. Новый каркас | ✅ | B1 выполнен: свой дизайн, иконки вместо букв, роль/ID и «API» убраны, «Keyingi qadam» и прочие заглушечные тексты убраны, тёмная тема сохраняется после перезагрузки. Мелочь: файл `components/ProofCard.tsx` больше не используется, но остался в репозитории |
-| 2. Tovarlar | ⬜ | Только заглушки. 2a: списки + поиск внутри раздела; 2b: действия + глобальный поиск |
+| 2. Tovarlar | 🟡 | ✅ 2a: разделы Olinmagan / Ombor / Xaridlar / Tarix с реальными данными, поиск внутри раздела, чипы компаний, запоминание раздела и компании, карточка заказа с финансами (просмотр). ⬜ 2b: действия. Найдены баги (исправить в части 1 NEXT_STEP): раскрытая карточка Ombor ломает вёрстку; у сотрудника (operations) вместо компании пишется «undefined», в Ombor «₩NaN», раздел Tarix показывает ошибку 403; даты в виде `2026-12-10T11:23:22+09:00`; на карточке заказа две кнопки «‹ Orqaga» |
 | 3. Moliya | ⬜ | Только заглушки. Плюс сводка денег и напоминания в приложении (раздел 2a) |
 | 4. Savdo | ⬜ | Только заглушки |
 | 5. Bosh sahifa | 🟡 | ✅ сводка (карточки кликабельны), строка поиска (пока без поиска), сетка «Tezkor amallar» из 6 кнопок по правам. ⬜ сам поиск, фильтр компании, рабочие формы быстрых действий, «+ Yangi xarid» без закрытия приложения, выбор периода, долг клиентов, лимит карт |
@@ -153,11 +153,11 @@
 | company_center, + Kompaniya | Moliya → Kompaniyalar | ⬜ |
 | companypay, расчёт с компанией | Moliya → Kompaniyalar → компания | ⬜ |
 | banks: bank, card, edit_bank, edit_card, pay, deposit | Moliya → Banklar; pay/deposit также в быстрых действиях | ⬜ |
-| orders, поиск по заказам, «Barcha xaridlar» | Tovarlar → Xaridlar + глобальный поиск | ⬜ |
-| /api/order_finance, edit_product, finance_edit_order, finance_cancel_order, finance_refund_order | Tovarlar → Xaridlar → карточка заказа | ⬜ |
-| pickup, pick | Tovarlar → Olinmagan + \`✓ Yuk olindi\` на главной | ⬜ |
-| stock | Tovarlar → Ombor | ⬜ |
-| pickup_history, undo_pick | Tovarlar → Tarix | ⬜ |
+| orders, поиск по заказам, «Barcha xaridlar» | Tovarlar → Xaridlar + глобальный поиск | 🟡 |
+| /api/order_finance, edit_product, finance_edit_order, finance_cancel_order, finance_refund_order | Tovarlar → Xaridlar → карточка заказа | 🟡 |
+| pickup, pick | Tovarlar → Olinmagan + \`✓ Yuk olindi\` на главной | 🟡 |
+| stock | Tovarlar → Ombor | ✅ |
+| pickup_history, undo_pick | Tovarlar → Tarix | 🟡 |
 | expenses: expense, staff_expense, edit_expense, reimburse, merge_employee | Moliya → Xarajatlar; \`+ Xarajat\` на главной | ⬜ |
 | customers: customer_v2_create, customer_v2_pay, sales_edit_payment, customer_check(_send) | Savdo → Mijozlar → клиент | ⬜ |
 | sales: sales_edit_line, export_exchange, export_costs | Savdo → Eksport | ⬜ |
