@@ -1,4 +1,4 @@
-import { emitEvent, isTMA, mockTelegramEnv } from "@tma.js/sdk-react";
+import { emitEvent, mockTelegramEnv } from "@tma.js/sdk-react";
 
 import { enableDevAuth } from "../env";
 
@@ -49,9 +49,17 @@ function loopback(): boolean {
   return host === "localhost" || host === "127.0.0.1";
 }
 
+/** A live Telegram client, not launch params left in sessionStorage by an earlier mock. */
+function realTelegram(): boolean {
+  const href = window.location.href;
+  if (href.includes("tgWebAppData=") || href.includes("tgWebAppPlatform=")) return true;
+  const proxy = (window as Window & { TelegramWebviewProxy?: { postEvent?: unknown } }).TelegramWebviewProxy;
+  return typeof proxy?.postEvent === "function";
+}
+
 /** Install the browser mock. No-op inside Telegram or off localhost. */
 export function activate(): boolean {
-  if (!loopback() || isTMA()) return false;
+  if (!loopback() || realTelegram()) return false;
   const insets = { left: 0, top: 0, bottom: 0, right: 0 } as const;
   mockTelegramEnv({
     onEvent(event) {
