@@ -1,4 +1,3 @@
-import { Button, Title } from "@telegram-apps/telegram-ui";
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 
@@ -7,6 +6,7 @@ import { clearDevUser, devAuth } from "../env";
 import { useSession } from "../session";
 import { TelegramBackButton } from "./BackButton";
 import { TabBar } from "./TabBar";
+import { Button } from "./ui";
 
 export function Shell() {
   const session = useSession();
@@ -28,10 +28,11 @@ export function Shell() {
     <div className="shell">
       <header className="topbar">
         <TelegramBackButton />
+        <div className="brand-mark" aria-hidden="true">
+          D
+        </div>
         <div className="topbar-title">
-          <Title level="3" Component="h1">
-            DODA TECH
-          </Title>
+          <h1>DODA TECH</h1>
           <p>
             {ROLE_LABEL[session.role]}
             {session.name ? ` · ${session.name}` : ""} · ID {session.uid}
@@ -40,17 +41,15 @@ export function Shell() {
         {dev ? (
           <div className="topbar-actions">
             <Button
-              mode="plain"
+              variant="plain"
               size="s"
-              type="button"
               onClick={() => void import("../dev/runtime").then((mod) => mod.toggleDevScheme())}
             >
               {dark ? "Kunduzgi" : "Tungi"}
             </Button>
             <Button
-              mode="plain"
+              variant="plain"
               size="s"
-              type="button"
               onClick={() => {
                 clearDevUser();
                 window.location.reload();

@@ -26,7 +26,7 @@
 
 `operations.py`, `analytics.py` и `worker_access.py` в `miniapp/` — тонкие реэкспорты тех же файлов из каталога бота. Оба пути импорта остаются рабочими. Файл рядом с реэкспортом (например `legacy_prices.json`) по-прежнему ищется рядом с модулем, который импортировали.
 
-`miniapp-v2/` — новая оболочка (React, TypeScript, Vite, `@tma.js/sdk-react`, `@telegram-apps/telegram-ui`). Старые `index.html`, `app.js` и `style.css` не меняются. `miniapp.py` отдаёт сборку отдельно по адресу `/v2/`. Сейчас там каркас: пять вкладок на узбекском (Bosh sahifa, Tovarlar, Savdo, Moliya, Ko‘proq), роль из `/api/bootstrap` и один экран чтения. Экраны действий ещё не перенесены.
+`miniapp-v2/` — новая оболочка (React, TypeScript, Vite, `@tma.js/sdk-react`; интерфейс на собственных компонентах и CSS, без UI-набора). Старые `index.html`, `app.js` и `style.css` не меняются. `miniapp.py` отдаёт сборку отдельно по адресу `/v2/`. Сейчас там каркас: пять вкладок на узбекском (Bosh sahifa, Tovarlar, Savdo, Moliya, Ko‘proq), роль из `/api/bootstrap` и один экран чтения. Экраны действий ещё не перенесены.
 
 Сборка:
 

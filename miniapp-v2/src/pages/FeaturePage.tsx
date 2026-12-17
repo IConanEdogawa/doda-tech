@@ -1,4 +1,3 @@
-import { Button, Input, Section, Text } from "@telegram-apps/telegram-ui";
 import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
@@ -6,6 +5,7 @@ import { canSee } from "../access";
 import { findFeature, tabById, type TabId } from "../catalog";
 import { FormSheet } from "../components/FormSheet";
 import { EmptyState } from "../components/States";
+import { Button, Field } from "../components/ui";
 import { useSession } from "../session";
 
 export function FeaturePage({ tab }: { tab: TabId }) {
@@ -26,25 +26,26 @@ export function FeaturePage({ tab }: { tab: TabId }) {
   }
 
   return (
-    <Section
-      header={feature.title}
-      footer={
+    <section className="section">
+      <h2 className="section-title">{feature.title}</h2>
+      <div className="card stack">
+        <p>{feature.summary}</p>
+        <p className="muted">Eski funksiyalar: {feature.legacy}</p>
+        <p className="muted">Bu ekran keyingi qadamda ulanadi.</p>
+        <Button variant="tinted" size="m" stretched onClick={() => setOpen(true)}>
+          Forma namunasi
+        </Button>
+        {closed ? <p className="notice">Namuna yopildi. Hech narsa saqlanmadi.</p> : null}
+      </div>
+      <p className="section-foot">
         <Link to={tabById(tab).path} className="text-link">
           {tabById(tab).label}
         </Link>
-      }
-    >
-      <Text>{feature.summary}</Text>
-      <Text>Eski funksiyalar: {feature.legacy}</Text>
-      <Text>Bu ekran keyingi qadamda ulanadi.</Text>
-      <Button mode="bezeled" size="m" stretched type="button" onClick={() => setOpen(true)}>
-        Forma namunasi
-      </Button>
-      {closed ? <Text>Namuna yopildi. Hech narsa saqlanmadi.</Text> : null}
+      </p>
       <FormSheet open={open} title="Forma namunasi" onClose={close} onSubmit={saveSample}>
-        <Text>Bu namuna. Ma’lumot yuborilmaydi.</Text>
-        <Input header="Izoh" value={note} maxLength={200} onChange={(event) => setNote(event.target.value)} />
+        <p className="muted">Bu namuna. Ma’lumot yuborilmaydi.</p>
+        <Field label="Izoh" value={note} maxLength={200} onChange={(event) => setNote(event.target.value)} />
       </FormSheet>
-    </Section>
+    </section>
   );
 }

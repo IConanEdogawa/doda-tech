@@ -1,27 +1,37 @@
-import { Button, Placeholder, Spinner } from "@telegram-apps/telegram-ui";
 import type { ReactNode } from "react";
+
+import { Button, Placeholder } from "./ui";
 
 export function LoadingState({ label = "Yuklanmoqda…" }: { label?: string }) {
   return (
-    <div className="state" role="status">
-      <Spinner size="m" />
-      <p>{label}</p>
+    <div className="skeleton" role="status" aria-label={label}>
+      <div className="skel skel-hero" />
+      <div className="skel-grid">
+        <div className="skel skel-tile" />
+        <div className="skel skel-tile" />
+        <div className="skel skel-tile" />
+        <div className="skel skel-tile" />
+      </div>
+      <div className="skel skel-row" />
+      <div className="skel skel-row" />
+      <span className="sr-only">{label}</span>
     </div>
   );
 }
 
 export function EmptyState({ title = "Hozircha ma’lumot yo‘q.", description }: { title?: string; description?: string }) {
-  return <Placeholder header={title} description={description} />;
+  return <Placeholder title={title} description={description} />;
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <Placeholder
-      header="Xatolik"
+      tone="danger"
+      title="Xatolik"
       description={message}
       action={
         onRetry ? (
-          <Button mode="filled" size="m" type="button" onClick={onRetry}>
+          <Button variant="filled" size="m" onClick={onRetry}>
             Qayta urinish
           </Button>
         ) : undefined

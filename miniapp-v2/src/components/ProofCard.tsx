@@ -1,5 +1,4 @@
-import { Button, Cell, Section } from "@telegram-apps/telegram-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
 import { api } from "../api";
@@ -7,6 +6,7 @@ import { visibleTabs } from "../catalog";
 import { messageOf, won } from "../format";
 import { useSession } from "../session";
 import { ErrorState, LoadingState } from "./States";
+import { Button } from "./ui";
 
 type HomeView = {
   start: string;
@@ -96,70 +96,89 @@ export function ProofCard() {
   if (status.kind === "error") return <ErrorState message={status.message} onRetry={() => setReload((value) => value + 1)} />;
 
   return (
-    <Section
-      header="API"
-      footer={
-        <Button mode="plain" size="s" type="button" onClick={() => setReload((value) => value + 1)}>
-          Yangilash
-        </Button>
-      }
-    >
+    <section className="proof" aria-label="API">
+      <h2 className="section-title">API</h2>
       {status.kind === "home" ? <HomeProof data={status.data} /> : null}
       {status.kind === "staff" ? <StaffProof data={status.data} /> : null}
       {status.kind === "shop" ? <ShopProof data={status.data} /> : null}
       {status.kind === "analytics" ? <AnalyticsProof data={status.data} /> : null}
-    </Section>
+      <div className="proof-foot">
+        <Button variant="tinted" size="s" onClick={() => setReload((value) => value + 1)}>
+          Yangilash
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="stat">
+      <span className="stat-label">{label}</span>
+      <strong className="stat-value">{value}</strong>
+      {hint ? <span className="stat-hint">{hint}</span> : null}
+    </div>
   );
 }
 
 function HomeProof({ data }: { data: HomeView }) {
   return (
     <>
-      <Cell subhead="Jami xarid" subtitle={`${data.start} — ${data.end}`}>
-        {won(data.purchases)}
-      </Cell>
-      <Cell subhead="Buyurtmalar">{data.order_count} ta buyurtma</Cell>
-      <Cell subhead="Ombor">{data.stock}</Cell>
-      <Cell subhead="Olinmagan">{data.pending}</Cell>
-      <Cell subhead="Kompaniyalar" multiline subtitle={data.companies.map((company) => company.name).join(", ")}>
-        {data.companies.length}
-      </Cell>
-      <Cell multiline subtitle="Tarixiy xaridlar ham kiradi. Refund ayrilmagan.">
-        Davr
-      </Cell>
+      <div className="hero">
+        <span className="hero-label">Jami xarid</span>
+        <strong className="hero-value">{won(data.purchases)}</strong>
+        <span className="hero-sub">
+          {data.start} — {data.end}
+        </span>
+      </div>
+      <div className="stat-grid">
+        <Stat label="Buyurtmalar" value={data.order_count} hint="ta buyurtma" />
+        <Stat label="Ombor" value={data.stock} />
+        <Stat label="Olinmagan" value={data.pending} />
+        <Stat label="Kompaniyalar" value={data.companies.length} hint={data.companies.map((company) => company.name).join(", ")} />
+      </div>
+      <p className="note">Davr: tarixiy xaridlar ham kiradi. Refund ayrilmagan.</p>
     </>
   );
 }
 
 function StaffProof({ data }: { data: StaffHome }) {
-  const rights = data.rights.map((right) => RIGHT_LABEL[right] ?? right).join(", ");
   return (
     <>
-      <Cell subhead="Xodim">{data.name}</Cell>
-      <Cell subhead="Kompaniyalar" multiline subtitle={data.companies.map((company) => company.name).join(", ")}>
-        {data.companies.length}
-      </Cell>
-      <Cell subhead="Ruxsatlar" multiline>
-        {rights || "Yo‘q"}
-      </Cell>
+      <div className="hero">
+        <span className="hero-label">Xodim</span>
+        <strong className="hero-value hero-text">{data.name}</strong>
+      </div>
+      <div className="stat-grid">
+        <Stat label="Kompaniyalar" value={data.companies.length} hint={data.companies.map((company) => company.name).join(", ")} />
+        <Stat label="Ruxsatlar" value={data.rights.length} />
+      </div>
+      <div className="chips" aria-label="Ruxsatlar">
+        {data.rights.length === 0 ? <span className="chip chip-muted">Yo‘q</span> : null}
+        {data.rights.map((right) => (
+          <span className="chip" key={right}>
+            {RIGHT_LABEL[right] ?? right}
+          </span>
+        ))}
+      </div>
     </>
   );
 }
 
 function ShopProof({ data }: { data: ShopView }) {
   return (
-    <>
-      <Cell subhead="Do‘kon ombori">{data.stock.length}</Cell>
-      <Cell subhead="Do‘kon sotuvlari">{data.sales.length}</Cell>
-    </>
+    <div className="stat-grid">
+      <Stat label="Do‘kon ombori" value={data.stock.length} />
+      <Stat label="Do‘kon sotuvlari" value={data.sales.length} />
+    </div>
   );
 }
 
 function AnalyticsProof({ data }: { data: AnalyticsView }) {
   return (
-    <Cell subhead="Mahsulot qidirish" subtitle={data.prompt ? "So‘rov yuborildi." : undefined}>
-      {data.total}
-    </Cell>
+    <div className="stat-grid">
+      <Stat label="Mahsulot qidirish" value={data.total} hint={data.prompt ? "So‘rov yuborildi." : undefined} />
+    </div>
   );
 }
 

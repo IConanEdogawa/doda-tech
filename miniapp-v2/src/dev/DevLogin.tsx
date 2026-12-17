@@ -1,6 +1,6 @@
-import { AppRoot, Button, Input, Section } from "@telegram-apps/telegram-ui";
 import { type FormEvent, useState } from "react";
 
+import { Button, Field, Gate } from "../components/ui";
 import { writeDevUser } from "../env";
 
 export function DevLogin({ onDone }: { onDone: () => void }) {
@@ -18,27 +18,24 @@ export function DevLogin({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <AppRoot appearance="light" platform="base">
-      <main className="gate">
-        <form onSubmit={submit}>
-          <Section header="Mahalliy sinov" footer="Telegram ID bazadan o‘qiladi. Rol shu ID bo‘yicha chiqadi.">
-            <Input
-              header="Telegram ID"
-              inputMode="numeric"
-              value={id}
-              status={error ? "error" : "default"}
-              onChange={(event) => {
-                setId(event.target.value.trim());
-                setError("");
-              }}
-            />
-            {error ? <p className="form-error">{error}</p> : null}
-            <Button mode="filled" stretched size="l" type="submit">
-              Kirish
-            </Button>
-          </Section>
-        </form>
-      </main>
-    </AppRoot>
+    <Gate>
+      <form className="stack gate-form" onSubmit={submit}>
+        <h1>Mahalliy sinov</h1>
+        <p className="muted">Telegram ID bazadan o‘qiladi. Rol shu ID bo‘yicha chiqadi.</p>
+        <Field
+          label="Telegram ID"
+          inputMode="numeric"
+          value={id}
+          error={error}
+          onChange={(event) => {
+            setId(event.target.value.trim());
+            setError("");
+          }}
+        />
+        <Button stretched size="l" type="submit">
+          Kirish
+        </Button>
+      </form>
+    </Gate>
   );
 }

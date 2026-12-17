@@ -1,10 +1,10 @@
-import { miniApp, useLaunchParams, useSignal } from "@tma.js/sdk-react";
-import { AppRoot } from "@telegram-apps/telegram-ui";
+import { miniApp, useSignal } from "@tma.js/sdk-react";
 import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { devAuth } from "./env";
 import { Shell } from "./components/Shell";
+import { Gate } from "./components/ui";
 import { DeniedPage } from "./pages/DeniedPage";
 import { FeaturePage } from "./pages/FeaturePage";
 import { SectionPage } from "./pages/SectionPage";
@@ -13,7 +13,6 @@ import { SessionProvider, useSession } from "./session";
 export function App() {
   const telegramDark = useSignal(miniApp.isDark);
   const [devDark, setDevDark] = useState<boolean | null>(null);
-  const launch = useLaunchParams();
   const dev = import.meta.env.VITE_DODA_DEV === "1" && devAuth();
 
   useEffect(() => {
@@ -29,19 +28,21 @@ export function App() {
 
   const dark = devDark ?? telegramDark;
   useEffect(() => {
-    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    const root = document.documentElement;
+    root.dataset.theme = dark ? "dark" : "light";
+    root.style.colorScheme = dark ? "dark" : "light";
+    // Paint Telegram's native header and bottom bar in the app's own palette.
+    miniApp.setHeaderColor.ifAvailable(dark ? "#0c1211" : "#f2f5f4");
+    miniApp.setBgColor.ifAvailable(dark ? "#0c1211" : "#f2f5f4");
+    miniApp.setBottomBarColor.ifAvailable(dark ? "#151d1b" : "#ffffff");
   }, [dark]);
 
-  const platform = launch.tgWebAppPlatform === "ios" || launch.tgWebAppPlatform === "macos" ? "ios" : "base";
-
   return (
-    <AppRoot appearance={dark ? "dark" : "light"} platform={platform}>
-      <BrowserRouter basename="/v2">
-        <SessionProvider>
-          <Access />
-        </SessionProvider>
-      </BrowserRouter>
-    </AppRoot>
+    <BrowserRouter basename="/v2">
+      <SessionProvider>
+        <Access />
+      </SessionProvider>
+    </BrowserRouter>
   );
 }
 
@@ -69,11 +70,9 @@ function Access() {
 
 export function OutsideTelegram() {
   return (
-    <AppRoot appearance="light" platform="base">
-      <main className="gate">
-        <h1>DODA TECH</h1>
-        <p>DODA TECH ilovasini Telegram bot ichidan oching.</p>
-      </main>
-    </AppRoot>
+    <Gate>
+      <h1>DODA TECH</h1>
+      <p className="muted">DODA TECH ilovasini Telegram bot ichidan oching.</p>
+    </Gate>
   );
 }
