@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 
-import { ROLE_LABEL } from "../access";
 import { clearDevUser, devAuth } from "../env";
-import { useSession } from "../session";
 import { TelegramBackButton } from "./BackButton";
 import { TabBar } from "./TabBar";
 import { Button } from "./ui";
 
 export function Shell() {
-  const session = useSession();
   const dev = import.meta.env.VITE_DODA_DEV === "1" && devAuth();
   const [dark, setDark] = useState(false);
 
@@ -33,10 +30,6 @@ export function Shell() {
         </div>
         <div className="topbar-title">
           <h1>DODA TECH</h1>
-          <p>
-            {ROLE_LABEL[session.role]}
-            {session.name ? ` · ${session.name}` : ""} · ID {session.uid}
-          </p>
         </div>
         {dev ? (
           <div className="topbar-actions">

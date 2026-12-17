@@ -36,7 +36,15 @@ const dark = {
 
 type Scheme = "light" | "dark";
 
-let scheme: Scheme = "light";
+function savedScheme(): Scheme {
+  try {
+    return sessionStorage.getItem("doda-dev-scheme") === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+let scheme: Scheme = savedScheme();
 let active = false;
 const listeners = new Set<(value: Scheme) => void>();
 
@@ -116,6 +124,11 @@ export function onDevScheme(listener: (value: Scheme) => void): () => void {
 
 export function toggleDevScheme(): void {
   scheme = scheme === "dark" ? "light" : "dark";
+  try {
+    sessionStorage.setItem("doda-dev-scheme", scheme);
+  } catch {
+    // Storage is optional in local dev.
+  }
   emitEvent("theme_changed", { theme_params: palette() });
   for (const listener of listeners) listener(scheme);
 }

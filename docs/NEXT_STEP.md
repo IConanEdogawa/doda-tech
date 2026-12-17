@@ -1,91 +1,96 @@
-# Следующий шаг: B1 — оболочка «как приложение» + главная-дашборд
+# Следующий шаг: 2a — Tovarlar, списки и карточка заказа (только просмотр)
 
-> Для ИИ-исполнителя. Прочитай только этот файл и файлы из списка ниже. Не сканируй репозиторий, не читай \`miniapp/app.js\` и старое приложение.
+> Для ИИ-исполнителя. Прочитай только этот файл и файлы из списка ниже. Не сканируй репозиторий. Старое приложение \`miniapp/app.js\` и бэкенд не читай: всё нужное об API написано здесь.
+
+Шаг B1 выполнен, все его проверки пройдены, доделок нет. Шаг 2 (Tovarlar) разделён на две части:
+- **2a (этот файл):** настоящие списки Olinmagan, Ombor, Xaridlar, Tarix и карточка заказа, только просмотр.
+- **2b (позже):** действия — \`Olindi\`, отмена получения, правка модели, правка цены, отмена заказа, рефанд.
 
 ## Цель
-Закончить шаг B из \`docs/miniapp-v2-redesign.md\`: убрать вид «список настроек» и отладочные надписи, сделать главную дашбордом (сводка + быстрые действия + строка поиска).
-Данные брать только из уже используемых запросов. Бэкенд не менять. Шаги 2–6 (настоящие экраны Tovarlar, Moliya и т.д.) в этот шаг **не входят**.
+Вкладка Tovarlar должна показывать реальные данные из существующего API: четыре раздела переключателем сверху, карточки товаров и заказов, карточку заказа с финансами. Ничего не сохранять и не менять в базе.
 
 ## Что читать (и только это)
 | Файл | Зачем |
 |---|---|
-| \`miniapp-v2/src/components/Shell.tsx\` (70 строк) | шапка |
-| \`miniapp-v2/src/pages/SectionPage.tsx\` (43) | страницы вкладок |
-| \`miniapp-v2/src/pages/FeaturePage.tsx\` (51) | страница-заглушка функции |
-| \`miniapp-v2/src/components/ProofCard.tsx\` (235) | сводка на главной и её запросы |
-| \`miniapp-v2/src/catalog.ts\` (308) | вкладки, функции, \`featuresFor\`, \`featurePath\`, \`findFeature\` |
-| \`miniapp-v2/src/components/ui.tsx\` (101) | \`Button\`, \`Field\` |
-| \`miniapp-v2/src/index.css\` | только через поиск по имени класса (\`grep -n '\.hero\\|\.stat\\|\.row-card\\|\.section' index.css\`), целиком не читать |
-| \`miniapp-v2/src/dev/runtime.ts\`, строки 36–40 и 106–121 | тёмная тема в dev (см. п. 6) |
+| \`miniapp-v2/src/App.tsx\` (78 строк) | маршруты |
+| \`miniapp-v2/src/catalog.ts\` | \`featuresFor\`, \`findFeature\`, \`featurePath\`, права функций |
+| \`miniapp-v2/src/access.ts\` | \`canSee\`, \`Session\` (\`role\`, \`rights\`) |
+| \`miniapp-v2/src/api.ts\` | \`api<T>(path, body)\` |
+| \`miniapp-v2/src/format.ts\` | \`won()\`, \`messageOf()\` |
+| \`miniapp-v2/src/components/States.tsx\` | \`LoadingState\`, \`EmptyState\`, \`ErrorState\` |
+| \`miniapp-v2/src/components/SummaryCards.tsx\` | образец загрузки данных (\`useEffect\`, состояния loading/error) |
+| \`miniapp-v2/src/pages/FeaturePage.tsx\` | сейчас заглушка |
+| \`miniapp-v2/src/home.css\` | стили B1; новые стили добавлять сюда или в новый \`goods.css\` |
 
-## Что менять / создавать
-- Изменить: \`Shell.tsx\`, \`SectionPage.tsx\`, \`FeaturePage.tsx\`, \`index.css\`, \`dev/runtime.ts\` (п. 6).
-- Создать: \`miniapp-v2/src/pages/HomePage.tsx\`, \`miniapp-v2/src/components/SummaryCards.tsx\` (перенести туда содержимое \`ProofCard.tsx\`), \`miniapp-v2/src/components/Icons.tsx\`.
-- Удалить: \`ProofCard.tsx\` после переноса.
-- В \`App.tsx\` маршрут \`index\` заменить \`SectionPage tab="home"\` → \`HomePage\`.
+## Что создать / изменить
+- Создать: \`src/pages/GoodsPage.tsx\`, \`src/pages/OrderPage.tsx\`, \`src/goods/api-types.ts\` (типы ниже), \`src/components/GoodsCard.tsx\`, \`src/components/SegmentedTabs.tsx\`, \`src/components/SearchBar.tsx\`, при желании \`src/goods.css\`.
+- Изменить: \`src/App.tsx\` (маршруты), \`src/home.css\` или новый css.
+- \`ProofCard.tsx\` не используется. Не удалять без владельца.
 
-## Изменения
+## Маршруты (\`App.tsx\`)
+- \`tovarlar\` → \`GoodsPage\` с разделом по умолчанию: первый доступный из \`pending\`, \`stock\`, \`orders\`, \`history\`.
+- \`tovarlar/:featureId\` → если \`featureId\` один из \`pending\`, \`stock\`, \`orders\`, \`history\`, то \`GoodsPage\` с этим разделом; \`order\` → перенаправить на \`/tovarlar/orders\`; иначе прежний \`FeaturePage\`.
+- \`tovarlar/lot/:lotId\` → \`OrderPage\` (карточка заказа).
+- Раздел, на который у роли нет права (\`featuresFor("goods", session)\`), не показывать в переключателе. При прямом заходе показать \`Bu bo‘limga ruxsat yo‘q.\`.
 
-### 1. Шапка (\`Shell.tsx\`)
-- Убрать строку с ролью, именем и \`ID …\`. Оставить значок «D» и \`DODA TECH\`.
-- Dev-кнопки \`Tungi\`/\`Kunduzgi\` и \`Almashtirish\` и dev-баннер оставить как есть (они только в локальной сборке).
+## API (существующий, не менять)
+Все запросы — \`POST /api/view\` через \`api("view", { view: "..." })\`, ответ — массив.
+| Раздел | view | Поля элемента |
+|---|---|---|
+| Olinmagan | \`pickup\` | \`id\` (lot), \`model\`, \`remaining\`, \`company_name\`, \`store\`, \`number\`, \`recipient\`, \`address\`, \`phone\`, \`postcode\`; у operations ещё \`can_pick\` |
+| Ombor | \`stock\` | \`id\` (lot), \`model\`, \`cpu\`, \`gpu\`, \`ram\`, \`ssd\`, \`display\`, \`os\`, \`color\`, \`available\`, \`cost\`, \`company_name\`, \`number\`, \`pickups[]\` |
+| Xaridlar | \`orders\` | \`id\` (lot), \`order_id\`, \`model\`, параметры как у stock, \`qty\`, \`cost\`, \`canceled\`, \`dt\`, \`number\`, \`store\`, \`company_name\`, \`recipient\`, \`version\` |
+| Tarix | \`pickup_history\` | \`id\` (событие), \`lot\`, \`model\`, \`qty\`, \`worker\`, \`dt\`, \`number\`, \`company_name\`, \`reversed\`, \`can_undo\` |
+| Финансы заказа | \`POST /api/order_finance\`, \`api("order_finance", { order: String(order_id) })\` | \`id\`, \`version\`, \`charge\`, \`refunded\`, \`remaining_refund\`, \`can_edit\`, \`can_cancel\`, \`can_refund\` |
 
-### 2. Главная \`HomePage.tsx\` (сверху вниз)
-1. **Строка поиска** (пока не работает): \`<input readOnly placeholder="Qidiruv: buyurtma, model, mijoz, karta…">\`, класс \`.search-bar\`. Показывать, только если \`canSee\` для функции \`search\` (tab \`home\`). По нажатию переходить на \`/bosh/search\`.
-2. **Сводка** — \`SummaryCards\`: перенести логику \`ProofCard\` без изменений запросов:
-   - admin / business: \`api("view", { view: "home" })\` → \`purchases\`, \`order_count\`, \`stock\`, \`pending\`, \`companies\`, \`start\`, \`end\`;
-   - operations: \`api("view", { view: "staff_home" })\`; manager: \`api("view", { view: "shop" })\`; analytics: \`api("analytics", { filters: {} })\`.
-   - Убрать заголовок \`API\` и \`aria-label="API"\`. Кнопку \`Yangilash\` оставить маленькой справа над сводкой.
-   - Карточки сделать кликабельными, если у роли есть нужная функция: Ombor → \`/tovarlar/stock\`, Olinmagan → \`/tovarlar/pending\`, Buyurtmalar → \`/tovarlar/orders\`, Kompaniyalar → \`/moliya/companies\`. Проверять через \`findFeature\` + \`canSee\` (\`canSee\` экспортируется из \`src/access.ts\`).
-3. **Tezkor amallar** — сетка 3 колонки, кнопки с иконкой и подписью, класс \`.action-grid\` / \`.action-btn\`:
-   | Подпись | Ведёт на | Функция для проверки права (tab \`home\`) |
-   |---|---|---|
-   | \`+ Xarajat\` | \`/bosh/expense\` | \`expense\` |
-   | \`✓ Yuk olindi\` | \`/bosh/pick\` | \`pick\` |
-   | \`+ Sotuv\` | \`/bosh/sale\` | \`sale\` |
-   | \`+ Mijoz to‘lovi\` | \`/bosh/customer-pay\` | \`customer-pay\` |
-   | \`Karta to‘lovi\` | \`/bosh/card-pay\` | \`card-pay\` |
-   | \`+ Yangi xarid\` | \`/bosh/new-purchase\` | \`new-purchase\` |
-   Показывать только функции, которые вернул \`featuresFor("home", session)\`. Если их нет, скрыть весь блок.
-4. Список функций главной (\`Qidiruv\`, \`Ombor\`… с «Keyingi qadam») на главной **не показывать**.
+Цены (\`cost\`, финансы) показывать только если \`session.role\` = admin/business или \`session.rights\` содержит \`prices\` / \`order_finance\`. Если \`order_finance\` вернул ошибку доступа, блок финансов просто скрыть.
 
-### 3. Остальные вкладки (\`SectionPage.tsx\`)
-- Убрать \`ProofCard\`, подпись \`Keyingi qadam\` и нижний текст \`Bu ro‘yxat keyingi qadamda ekranlarga aylanadi.\`.
-- Строки оставить карточками \`.row-card\`, но вместо буквы — иконка из \`Icons.tsx\` (простые SVG 24×24, по одной на функцию; если иконки нет — общая).
-- Для \`goods\`, \`sales\`, \`finance\`: пункты — это разделы вкладки. В подзаголовке ничего не писать или писать короткое \`Tez orada\` мелким серым. Лучше без подзаголовка.
+## Экраны
 
-### 4. Страница функции (\`FeaturePage.tsx\`)
-- Убрать \`Eski funksiyalar: …\`, \`Bu ekran keyingi qadamda ulanadi.\` и кнопку/шторку \`Forma namunasi\`.
-- Показать заголовок функции и \`EmptyState\` с текстом \`Bu bo‘lim tez orada tayyor bo‘ladi.\`.
+### \`GoodsPage\`
+1. Заголовок \`Tovarlar\`.
+2. \`SegmentedTabs\`: \`Olinmagan | Ombor | Xaridlar | Tarix\` (только доступные). Переключение меняет адрес (\`navigate("/tovarlar/<id>", { replace: true })\`).
+3. \`SearchBar\` внутри раздела: placeholder \`Model yoki buyurtma raqami\`. Фильтр на клиенте по \`model\`, \`number\`, \`company_name\`.
+4. Чипы компаний \`Barchasi\` + названия из загруженных данных (поле \`company_name\`). Фильтр только внутри этой вкладки.
+5. Список карточек \`GoodsCard\`. Загрузка — \`LoadingState\`, пусто — \`EmptyState\` (\`Hozircha ma’lumot yo‘q.\`), ошибка — \`ErrorState\` с \`Qayta urinish\`. Показывать первые 30, дальше кнопка \`Yana ko‘rsatish\`.
 
-### 5. \`Icons.tsx\`
-Экспорт \`FeatureIcon({ id }: { id: string })\`: один \`<svg viewBox="0 0 24 24">\` с \`stroke="currentColor"\`, выбор path по \`id\` функции. Без библиотек иконок.
+Карточка \`GoodsCard\` (props: \`title\`, \`subtitle\`, \`amount?\`, \`chips?\`, \`onClick?\`):
+- **Olinmagan:** \`model\`; подпись \`company_name · store\`, \`#number\`; справа \`Qolgan: N dona\`. Кнопку \`Olindi\` пока не делать (часть 2b).
+- **Ombor:** группировать по \`model\`: заголовок модели, \`N dona\`, сумма \`won(cost × available)\` если цены разрешены. Нажатие раскрывает позиции: параметры \`cpu / gpu / ram / ssd / display / os / color\` (пустые пропустить), \`Omborda: N dona\`, компания.
+- **Xaridlar:** \`model\`; \`company_name · sana dt\`, \`#number\`; \`qty dona\`; сумма \`won(cost)\` если разрешено; чип \`Bekor qilingan\`, если \`canceled > 0\`. Нажатие → \`/tovarlar/lot/<id>\`.
+- **Tarix:** \`model\`; \`worker · dt\`, \`#number\`; \`qty dona\`; чип \`Qaytarilgan\`, если \`reversed\`.
 
-### 6. Тёмная тема
-Проверено: при переключении вкладок тема **не** сбрасывается. Она сбрасывается только после перезагрузки страницы в локальном dev, потому что \`let scheme = "light"\` хранится в памяти. Исправление: в \`dev/runtime.ts\` читать начальное \`scheme\` из \`sessionStorage.getItem("doda-dev-scheme")\` и сохранять его в \`toggleDevScheme\`. В Telegram тема приходит от клиента, там ничего менять не нужно.
+### \`OrderPage\` (\`/tovarlar/lot/:lotId\`)
+- Данные: найти элемент с этим \`id\` в \`view: orders\`.
+- Показать: \`model\`, параметры, \`#number\`, \`company_name\`, \`store\`, \`dt\`, \`qty\`, чип \`Bekor qilingan\` при \`canceled > 0\`.
+- Блок \`Moliya\`: загрузить \`order_finance\` по \`order_id\`: \`Karta to‘lovi: won(charge)\`, \`Qaytgan: won(refunded)\`.
+- Кнопки действий пока не делать. Вместо них ничего не писать.
+
+## Стиль
+Как в B1: карточки \`row-card\`/\`card\`, цвета из CSS-переменных (\`--surface\`, \`--line\`, \`--accent\`), светлая и тёмная тема. Сегменты — горизонтальная полоса кнопок, активный выделен. Текст только на узбекском.
 
 ## Проверка (дёшево)
 \`\`\`
 cd miniapp-v2 && VITE_DODA_DEV=1 npm run build
 \`\`\`
-\`npm ci\` запускать, только если нет \`node_modules\`. Тесты не запускать и не писать.
+\`npm ci\` — только если нет \`node_modules\`. Тесты не запускать и не писать.
 
 ## Что проверит владелец кликами
-1. В шапке нет роли и ID, над сводкой нет «API».
-2. Главная: строка поиска, крупные карточки сводки, сетка «Tezkor amallar». Списка «Keyingi qadam» нет.
-3. Нажатие на карточку сводки и на быстрое действие открывает нужный экран, «‹ Orqaga» возвращает.
-4. Tovarlar, Savdo, Moliya, Ko‘proq: карточки с иконками, без «Keyingi qadam» и без нижнего текста.
-5. Страница функции: заголовок и «Bu bo‘lim tez orada tayyor bo‘ladi.», без технических надписей.
-6. Тёмная тема читаемая, после перезагрузки в dev остаётся тёмной.
-7. Под ролями operations / manager / analytics не видно кнопок и карточек без прав (если есть возможность войти под ними).
-8. В интерфейсе нет русского текста.
+1. Tovarlar открывается с переключателем \`Olinmagan | Ombor | Xaridlar | Tarix\`, а не списком заглушек. Нет текста «tez orada».
+2. Каждый раздел показывает реальные данные или \`Hozircha ma’lumot yo‘q.\`.
+3. Поиск и чипы компаний фильтруют список.
+4. Карточка Ombor → карточка главной «Ombor», Xaridlar — «Buyurtmalar», Olinmagan — «Olinmagan» с главной открывают нужный раздел.
+5. Нажатие на заказ в Xaridlar открывает карточку заказа с параметрами и финансами; «‹ Orqaga» возвращает к списку.
+6. Под сотрудником без права \`prices\` суммы не видны; без права на раздел его нет в переключателе.
+7. Тёмная тема читаемая. Русского текста нет.
 
 ## Нельзя
 - Никаких тестов, новых зависимостей, деплоя.
 - Не менять \`miniapp/\`, \`excel/\`, бэкенд и API; не трогать Excel→DB write-back.
+- Не вызывать \`/api/action\` (никаких записей) — действия будут в 2b.
 - Не добавлять русский в интерфейс. Не выводить секреты и реальные данные.
-- Не делать настоящие экраны Tovarlar / Moliya / Savdo / Ko‘proq, глобальный поиск и формы — это следующие шаги.
-- Не пушить в \`main\`, не делать force-push, не сливать PR. Работать в ветке \`miniapp-v2-owner-changes\` или в новой ветке от неё.
+- Не трогать экраны Moliya, Savdo, Ko‘proq и главную.
+- Не пушить в \`main\`, не делать force-push, не сливать PR.
 
 ## Результат
-Коммит (или git patch) с изменениями и короткий отчёт в 3–5 строк: что изменено, прошла ли сборка, что не удалось.
+Коммит (или git patch) и короткий отчёт в 3–5 строк: что сделано, прошла ли сборка, что не удалось.
