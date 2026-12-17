@@ -61,7 +61,7 @@ cd miniapp-v2
 VITE_DODA_DEV=1 npm run dev
 ```
 
-Открыть `http://127.0.0.1:5173/v2/`. Роль читается из базы по введённому Telegram ID. Подписи Administrator 100, Biznes 203, Operatsiya 201, Ishchi 202, Do‘kon menejeri 204 и Analitika 205 совпадают только с пользователями из `miniapp/test_api_snapshot.py`. Для своей базы введите её ID.
+Открыть `http://127.0.0.1:5173/v2/`. На экране вводится Telegram ID; роль читается из базы для этого ID.
 
 `VITE_DODA_DEV=1 npm run build` нужен лишь чтобы открыть уже собранный `/v2/` в браузере на localhost; без `DODA_MINIAPP_DEV=1` сервер этот вход всё равно отвергает. Обычный `npm run build` собирает оболочку для Telegram.
 
