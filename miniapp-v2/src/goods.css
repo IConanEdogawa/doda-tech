@@ -119,7 +119,7 @@
   margin-top: 14px;
 }
 
-.goods-card {
+.row-card.goods-card {
   display: grid;
   gap: 10px;
   cursor: default;
@@ -178,6 +178,42 @@
   display: flex;
   justify-content: center;
   margin-top: 14px;
+}
+
+.goods-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.goods-order-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sheet-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.toast {
+  position: fixed;
+  z-index: 100;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 /* Order card */

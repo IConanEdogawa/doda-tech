@@ -15,7 +15,8 @@ export type PickupItem = {
   id: number;
   model: string;
   remaining: number;
-  company_name: string;
+  company_name?: string;
+  company?: string;
   store: string;
   number: string;
   recipient: string;
@@ -36,15 +37,16 @@ export type StockItem = {
   os: string;
   color: string;
   available: number;
-  cost: number;
-  company_name: string;
+  cost?: number;
+  company_name?: string;
+  company?: string;
   number: string;
   pickups: unknown[];
 };
 
 export type OrderItem = {
   id: number;
-  order_id: number;
+  order_id?: number;
   model: string;
   cpu: string;
   gpu: string;
@@ -54,12 +56,13 @@ export type OrderItem = {
   os: string;
   color: string;
   qty: number;
-  cost: number;
+  cost?: number;
   canceled: number;
   dt: string;
   number: string;
   store: string;
-  company_name: string;
+  company_name?: string;
+  company?: string;
   version: number;
 };
 
@@ -71,7 +74,8 @@ export type HistoryItem = {
   worker: string;
   dt: string;
   number: string;
-  company_name: string;
+  company_name?: string;
+  company?: string;
   reversed: boolean;
   can_undo: boolean;
 };
@@ -95,6 +99,11 @@ export function canSeePrices(session: Session): boolean {
     session.rights.includes("prices") ||
     session.rights.includes("order_finance")
   );
+}
+
+export function companyName(item: Record<string, unknown>): string {
+  if (typeof item.company_name === "string" && item.company_name.trim()) return item.company_name;
+  return typeof item.company === "string" ? item.company : "";
 }
 
 const PARAM_FIELDS = ["cpu", "gpu", "ram", "ssd", "display", "os", "color"] as const;

@@ -1,0 +1,22 @@
+.more-json {
+  max-height: 420px;
+  overflow: auto;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.more-link,
+.more-profile {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+  color: var(--text);
+  text-decoration: none;
+}

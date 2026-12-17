@@ -1,0 +1,94 @@
+import { useEffect, useState } from "react";
+
+import { api } from "../api";
+import { SegmentedTabs } from "../components/SegmentedTabs";
+import { ErrorState, LoadingState } from "../components/States";
+import { messageOf, won } from "../format";
+import { useSession } from "../session";
+
+export function ReportPage() {
+  const session = useSession();
+  const [period, setPeriod] = useState("month");
+  const [data, setData] = useState<Record<string, unknown>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    const range = periodRange(period);
+    void Promise.all([
+      api<unknown>("view", { view: "home", start: range.start, end: range.end }).catch(() => null),
+      api<unknown>("view", { view: "expense_center", start: range.start, end: range.end }).catch(() => null),
+      api<unknown>("view", { view: "profit", start: range.start, end: range.end }).catch(() => null),
+      api<unknown>("view", { view: "company_center", start: range.start, end: range.end }).catch(() => null),
+      api<unknown>("view", { view: "customers" }).catch(() => null),
+    ]).then(([home, expenses, profit, companies, customers]) => {
+      if (!cancelled) setData({ home, expenses, profit, companies, customers });
+    }).catch((loadError: unknown) => {
+      if (!cancelled) setError(messageOf(loadError));
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [period]);
+
+  const owner = session.role === "admin" || session.role === "business";
+  return (
+    <section className="section">
+      <h2 className="section-title">Hisobot</h2>
+      <SegmentedTabs
+        tabs={[{ id: "month", label: "Shu oy" }, { id: "prev", label: "O‘tgan oy" }]}
+        active={period}
+        onSelect={setPeriod}
+      />
+      {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={() => setPeriod(period)} /> : (
+        <>
+          {owner || session.rights.includes("profit_read") ? <ReportCard title="Foyda / zarar" value={won(numberValue((data.profit as Record<string, unknown>)?.profit))} /> : null}
+          {owner || session.rights.includes("expenses") ? <ReportCard title="Xarajatlar" value={won(expenseTotal(data.expenses))} /> : null}
+          {owner || session.role === "operations" ? <ReportCard title="Xaridlar" value={homePurchases(data.home)} /> : null}
+          {owner || session.role === "operations" ? <ReportCard title="Kompaniya qoldig‘i" value={won(companyDebt(data.companies))} /> : null}
+          {owner || session.rights.includes("sales_read") ? <ReportCard title="Mijozlar qarzi" value={won(customerDebt(data.customers))} /> : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ReportCard({ title, value }: { title: string; value: string }) {
+  return <div className="card finance-card"><span className="row-sub">{title}</span><strong>{value}</strong></div>;
+}
+
+function periodRange(period: string): { start: string; end: string } {
+  const now = new Date();
+  const start = period === "prev" ? new Date(now.getFullYear(), now.getMonth() - 1, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = period === "prev" ? new Date(now.getFullYear(), now.getMonth(), 0) : now;
+  const format = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return { start: format(start), end: format(end) };
+}
+function numberValue(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+function expenseTotal(value: unknown): number {
+  if (!value || typeof value !== "object") return 0;
+  const companies = (value as Record<string, unknown>).companies;
+  return Array.isArray(companies) ? companies.reduce((sum, company) => sum + numberValue((company as Record<string, unknown>).total), 0) : 0;
+}
+function homePurchases(value: unknown): string {
+  if (!value || typeof value !== "object") return won(0);
+  const record = value as Record<string, unknown>;
+  return won(numberValue(record.purchases ?? record.period_purchases));
+}
+function companyDebt(value: unknown): number {
+  if (!value || typeof value !== "object") return 0;
+  const companies = (value as Record<string, unknown>).companies;
+  return Array.isArray(companies) ? companies.reduce((sum, company) => sum + positiveNumber((company as Record<string, unknown>).debt), 0) : 0;
+}
+function customerDebt(value: unknown): number {
+  return Array.isArray(value) ? value.reduce((sum, customer) => sum + positiveNumber((customer as Record<string, unknown>).balance), 0) : 0;
+}
+function positiveNumber(value: unknown): number {
+  const number = numberValue(value);
+  return number > 0 ? number : 0;
+}
