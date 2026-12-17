@@ -1,6 +1,6 @@
-import { Button, Placeholder } from "@telegram-apps/telegram-ui";
 import { useState } from "react";
 
+import { Button, Placeholder } from "../components/ui";
 import { useSession } from "../session";
 
 export function DeniedPage() {
@@ -17,14 +17,17 @@ export function DeniedPage() {
   }
 
   return (
-    <Placeholder
-      header="Ruxsat yo‘q"
-      description={`Telegram ID: ${session.uid}. Administratorga yuboring.`}
-      action={
-        <Button mode="filled" size="m" type="button" onClick={() => void copy()}>
-          {copied ? "Nusxalandi" : "ID ni nusxalash"}
-        </Button>
-      }
-    />
+    <div className="denied">
+      <Placeholder
+        tone="lock"
+        title="Ruxsat yo‘q"
+        description={`Telegram ID: ${session.uid}. Administratorga yuboring.`}
+        action={
+          <Button variant="filled" size="m" onClick={() => void copy()}>
+            {copied ? "Nusxalandi" : "ID ni nusxalash"}
+          </Button>
+        }
+      />
+    </div>
   );
 }

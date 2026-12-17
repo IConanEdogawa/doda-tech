@@ -2,10 +2,10 @@ import { Component, StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App, OutsideTelegram } from "./App";
+import { Gate } from "./components/ui";
 import { readDevUser } from "./env";
 import { startTelegram } from "./telegram";
 
-import "@telegram-apps/telegram-ui/dist/styles.css";
 import "./index.css";
 
 const root = document.getElementById("root");
@@ -57,11 +57,11 @@ async function boot() {
 function Failure({ error }: { error: unknown }) {
   const text = error instanceof Error ? error.message || error.name : "Noma’lum xato";
   return (
-    <main className="gate">
+    <Gate>
       <h1>DODA TECH</h1>
       <p>Ilova ochilmadi.</p>
-      <p>{text}</p>
-    </main>
+      <p className="muted">{text}</p>
+    </Gate>
   );
 }
 

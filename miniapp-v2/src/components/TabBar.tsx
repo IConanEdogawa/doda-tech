@@ -1,4 +1,3 @@
-import { Tabbar } from "@telegram-apps/telegram-ui";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { visibleTabs, type TabId } from "../catalog";
@@ -12,23 +11,27 @@ export function TabBar() {
   if (tabs.length === 0) return null;
 
   return (
-    <nav aria-label="Asosiy menyu">
-      <Tabbar>
-        {tabs.map((tab) => {
-          const selected = tab.path === "/" ? pathname === "/" || pathname.startsWith("/bosh/") : pathname === tab.path || pathname.startsWith(`${tab.path}/`);
-          return (
-            <Tabbar.Item
-              key={tab.id}
-              text={tab.label}
-              selected={selected}
-              aria-current={selected ? "page" : undefined}
-              onClick={() => navigate(tab.path, { replace: true })}
-            >
+    <nav className="tabbar" aria-label="Asosiy menyu">
+      {tabs.map((tab) => {
+        const selected =
+          tab.path === "/"
+            ? pathname === "/" || pathname.startsWith("/bosh/")
+            : pathname === tab.path || pathname.startsWith(`${tab.path}/`);
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            className={selected ? "tab is-active" : "tab"}
+            aria-current={selected ? "page" : undefined}
+            onClick={() => navigate(tab.path, { replace: true })}
+          >
+            <span className="tab-ico">
               <TabIcon id={tab.id} />
-            </Tabbar.Item>
-          );
-        })}
-      </Tabbar>
+            </span>
+            <span className="tab-label">{tab.label}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
