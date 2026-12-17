@@ -6,6 +6,27 @@
 
 > Исходный план (инвентаризация функций, проблемы навигации, глюки в коде): [miniapp-v2-plan.md](miniapp-v2-plan.md)
 
+## Статус (17.12.2026, после изменений владельца в ветке `miniapp-v2-owner-changes`)
+
+Обозначения: ✅ сделано · 🟡 частично · ⬜ не начато.
+
+Что изменил владелец (другой ИИ): `@telegram-apps/telegram-ui` убран, вместо него свои компоненты (`components/ui.tsx`: Button, Field, Spinner, Placeholder, Gate) и свой CSS; строки стали карточками с иконкой-буквой и стрелкой; `ProofCard` на главной показывает сводку (Jami xarid, Buyurtmalar, Ombor, Olinmagan, Kompaniyalar); новая нижняя панель, шторка формы, экран входа и экран «Ruxsat yo‘q». **Раскладка осталась прежней:** вкладки — это по-прежнему списки функций-заглушек с подписью «Keyingi qadam».
+
+| Шаг | Статус | Что есть / чего нет |
+|---|---|---|
+| A. Макеты | ⬜ | Макетов-картинок нет. Владелец вместо них прислал свою переработку стиля |
+| B. Новый каркас | 🟡 | ✅ свой дизайн вместо telegram-ui, панель вкладок с иконками, светлая/тёмная тема, шторка, «‹ Orqaga». ⬜ вкладки всё ещё списки-заглушки; остались «Keyingi qadam», «Bu ro‘yxat keyingi qadamda ekranlarga aylanadi», «Eski funksiyalar», роль и ID в шапке; `ProofCard` с подписью «API» на месте |
+| 2. Tovarlar | ⬜ | Только заглушки |
+| 3. Moliya | ⬜ | Только заглушки |
+| 4. Savdo | ⬜ | Только заглушки |
+| 5. Bosh sahifa | 🟡 | Есть сводка из API (Jami xarid, Buyurtmalar, Ombor, Olinmagan, Kompaniyalar). ⬜ поиск, фильтр компании, быстрые действия, «+ Yangi xarid» без закрытия приложения |
+| 6. Ko‘proq и права | 🟡 | Роли и права учитываются при показе вкладок и пунктов (`access.ts`). ✅ экран «Ruxsat yo‘q» с копированием ID. ⬜ экраны Analitika, Xodimlar, Excel, Profil |
+| 7. QA владельца | ⬜ | — |
+
+Замечания по текущей сборке:
+- Тёмная тема сбрасывается при переходе на другую вкладку или страницу (состояние хранится только в памяти).
+- Сводка на главной не кликабельна и не содержит выбора периода, долга клиентов и лимита карт.
+
 ## 1. В чём проблема
 
 Владелец посмотрел каркас и сказал: «похоже на документацию, а не на понятный интерфейс». Это верно.
@@ -94,33 +115,33 @@
 - \`Profil\`: имя, роль, кнопка обновить данные.
 
 ### 3.6 Чек-лист: старая функция → новое место
-| Старая функция (экран / cmd) | Новое место |
-|---|---|
-| home: период закупок, stat-tiles «Omborda», «Olinmagan» | Bosh sahifa: карточки и выбор периода |
-| Плитки home: Kompaniyalar, Yuklar, Ombor, Mijozlar, Mahsulot qidirish, Foyda / zarar, Do‘kon, Boshqaruv | Вкладки и сегменты; Boshqaruv → Ko‘proq |
-| «Yangi xarid» (tg.close) | Bosh sahifa → \`+ Yangi xarid\`: шторка и переход в бота |
-| company_center, + Kompaniya | Moliya → Kompaniyalar |
-| companypay, расчёт с компанией | Moliya → Kompaniyalar → компания |
-| banks: bank, card, edit_bank, edit_card, pay, deposit | Moliya → Banklar; pay/deposit также в быстрых действиях |
-| orders, поиск по заказам, «Barcha xaridlar» | Tovarlar → Xaridlar + глобальный поиск |
-| /api/order_finance, edit_product, finance_edit_order, finance_cancel_order, finance_refund_order | Tovarlar → Xaridlar → карточка заказа |
-| pickup, pick | Tovarlar → Olinmagan + \`✓ Yuk olindi\` на главной |
-| stock | Tovarlar → Ombor |
-| pickup_history, undo_pick | Tovarlar → Tarix |
-| expenses: expense, staff_expense, edit_expense, reimburse, merge_employee | Moliya → Xarajatlar; \`+ Xarajat\` на главной |
-| customers: customer_v2_create, customer_v2_pay, sales_edit_payment, customer_check(_send) | Savdo → Mijozlar → клиент |
-| sales: sales_edit_line, export_exchange, export_costs | Savdo → Eksport |
-| sale_returns, sale_return_safe | Savdo → Qaytarish |
-| shop: shop_transfer, shop_expense, shop_sell, shop_credit_sell, shop_exchange, shop_company_pay, shop_credit_pay | Savdo → Do‘kon |
-| shop_manager | Ko‘proq → Xodimlar → Do‘kon manageri |
-| operations_staff | Ko‘proq → Xodimlar → Xodimlar |
-| analytics_staff (staffPanel) | Ko‘proq → Xodimlar → Analitika |
-| analytics: поиск, график, Excel-цены, поиск по фото | Ko‘proq → Analitika |
-| profit | Moliya → Foyda |
-| excel, set_excel_url | Ko‘proq → Excel |
-| Отдельные экраны роли operations (showOperations) | Те же экраны, отфильтрованные по правам |
-| refresh ↻ | ↻ в шапке (по желанию pull-to-refresh) |
-| denied: «Ruxsat yo‘q. Telegram ID …» | Экран «Ruxsat yo‘q» с кнопкой \`ID nusxalash\` |
+| Старая функция (экран / cmd) | Новое место | v2 |
+|---|---|---|
+| home: период закупок, stat-tiles «Omborda», «Olinmagan» | Bosh sahifa: карточки и выбор периода | 🟡 |
+| Плитки home: Kompaniyalar, Yuklar, Ombor, Mijozlar, Mahsulot qidirish, Foyda / zarar, Do‘kon, Boshqaruv | Вкладки и сегменты; Boshqaruv → Ko‘proq | ⬜ |
+| «Yangi xarid» (tg.close) | Bosh sahifa → \`+ Yangi xarid\`: шторка и переход в бота | ⬜ |
+| company_center, + Kompaniya | Moliya → Kompaniyalar | ⬜ |
+| companypay, расчёт с компанией | Moliya → Kompaniyalar → компания | ⬜ |
+| banks: bank, card, edit_bank, edit_card, pay, deposit | Moliya → Banklar; pay/deposit также в быстрых действиях | ⬜ |
+| orders, поиск по заказам, «Barcha xaridlar» | Tovarlar → Xaridlar + глобальный поиск | ⬜ |
+| /api/order_finance, edit_product, finance_edit_order, finance_cancel_order, finance_refund_order | Tovarlar → Xaridlar → карточка заказа | ⬜ |
+| pickup, pick | Tovarlar → Olinmagan + \`✓ Yuk olindi\` на главной | ⬜ |
+| stock | Tovarlar → Ombor | ⬜ |
+| pickup_history, undo_pick | Tovarlar → Tarix | ⬜ |
+| expenses: expense, staff_expense, edit_expense, reimburse, merge_employee | Moliya → Xarajatlar; \`+ Xarajat\` на главной | ⬜ |
+| customers: customer_v2_create, customer_v2_pay, sales_edit_payment, customer_check(_send) | Savdo → Mijozlar → клиент | ⬜ |
+| sales: sales_edit_line, export_exchange, export_costs | Savdo → Eksport | ⬜ |
+| sale_returns, sale_return_safe | Savdo → Qaytarish | ⬜ |
+| shop: shop_transfer, shop_expense, shop_sell, shop_credit_sell, shop_exchange, shop_company_pay, shop_credit_pay | Savdo → Do‘kon | ⬜ |
+| shop_manager | Ko‘proq → Xodimlar → Do‘kon manageri | ⬜ |
+| operations_staff | Ko‘proq → Xodimlar → Xodimlar | ⬜ |
+| analytics_staff (staffPanel) | Ko‘proq → Xodimlar → Analitika | ⬜ |
+| analytics: поиск, график, Excel-цены, поиск по фото | Ko‘proq → Analitika | ⬜ |
+| profit | Moliya → Foyda | ⬜ |
+| excel, set_excel_url | Ko‘proq → Excel | ⬜ |
+| Отдельные экраны роли operations (showOperations) | Те же экраны, отфильтрованные по правам | 🟡 |
+| refresh ↻ | ↻ в шапке (по желанию pull-to-refresh) | ⬜ |
+| denied: «Ruxsat yo‘q. Telegram ID …» | Экран «Ruxsat yo‘q» с кнопкой \`ID nusxalash\` | ✅ |
 
 ### 3.7 Новые функции (не в этом редизайне, только после решения владельца)
 Глобальный поиск на сервере, ввод покупки прямо в мини-аппе, напоминания о платежах по картам и долгах клиентов, журнал действий, отчёты за период. Часть из них требует новых API, а бэкенд сейчас не меняем. В дизайне можно оставить место под них, но не реализовывать.
