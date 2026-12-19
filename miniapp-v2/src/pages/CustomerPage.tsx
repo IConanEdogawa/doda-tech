@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
 import { ActionSheet } from "../components/ActionSheet";
+import { PageHead } from "../components/PageHead";
 import { idText, isRec, num, recs, str, type Rec } from "../components/SheetForm";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { Button } from "../components/ui";
@@ -94,15 +95,17 @@ export function CustomerPage() {
     }
   };
 
-  if (loading) return <LoadingState />;
-  if (error) return <ErrorState message={error} onRetry={() => setReload((value) => value + 1)} />;
-  if (!customer) return <EmptyState title="Mijoz topilmadi." />;
+  const head = <PageHead title={customer ? str(customer.name) || customerName : customerName || "Mijoz"} back="/savdo/customers" />;
+
+  if (loading) return <section className="section">{head}<LoadingState /></section>;
+  if (error) return <section className="section">{head}<ErrorState message={error} onRetry={() => setReload((value) => value + 1)} /></section>;
+  if (!customer) return <section className="section">{head}<EmptyState title="Mijoz topilmadi." /></section>;
   const balance = customer.balance != null ? num(customer.balance) : statement ? num(statement.closing) : 0;
   const goods = recs(customer.goods);
   const payments = recs(customer.payments);
   return (
     <section className="section">
-      <h2 className="section-title">{str(customer.name) || customerName}</h2>
+      {head}
       <div className="card sales-card">
         <strong>{balance > 0 ? "Qarz " + usd(balance) : balance < 0 ? "Oldindan to‘lov " + usd(-balance) : "Hisob-kitob yopiq"}</strong>
         {customer.spent != null ? <span className="row-sub">Jami berilgan: {usd(num(customer.spent))} · To‘langan: {usd(num(customer.paid))}</span> : null}

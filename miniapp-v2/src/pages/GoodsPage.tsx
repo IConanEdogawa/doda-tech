@@ -3,13 +3,15 @@ import { Navigate, useNavigate, useParams, type NavigateFunction } from "react-r
 
 import { action as runAction, api, newRequestId } from "../api";
 import { featuresFor, type Feature } from "../catalog";
+import { Glyph, type GlyphName } from "../components/Glyph";
 import { GoodsCard } from "../components/GoodsCard";
+import { MonthPill, PageHead } from "../components/PageHead";
 import { SearchBar } from "../components/SearchBar";
 import { SegmentedTabs, type GoodsTab } from "../components/SegmentedTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { Button } from "../components/ui";
 import { ActionSheet } from "../components/ActionSheet";
-import { formatDate, messageOf, safeWon } from "../format";
+import { formatDate, messageOf, safeWon, won } from "../format";
 import {
   GOODS_VIEWS,
   canSeePrices,
@@ -60,11 +62,11 @@ export function GoodsPage() {
 
   if (featureId) return <FeaturePage tab="goods" />;
 
-  return <GoodsRoot available={available} tabs={tabs} />;
+  return <GoodsRoot available={available} />;
 }
 
 /** /tovarlar without a section: pick the remembered one, else pending with cargo, else the first available. */
-function GoodsRoot({ available, tabs }: { available: string[]; tabs: GoodsTab[] }) {
+function GoodsRoot({ available }: { available: string[] }) {
   const [resolved, setResolved] = useState<string | null>(() => {
     const stored = readStored(TAB_STORAGE_KEY);
     return stored && available.includes(stored) ? stored : null;
@@ -94,13 +96,17 @@ function GoodsRoot({ available, tabs }: { available: string[]; tabs: GoodsTab[] 
     if (available.length === 0) return <EmptyState title="Bu bo‘limga ruxsat yo‘q." />;
     return <LoadingState />;
   }
-  return <GoodsSection section={resolved as GoodsSection} tabs={tabs} />;
+  // Keep the URL explicit so the bottom tab (Xarid vs Ombor) matches the shown section.
+  return <Navigate to={`/tovarlar/${resolved}`} replace />;
 }
 
 function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab[] }) {
   const session = useSession();
   const navigate = useNavigate();
   const prices = canSeePrices(session);
+  const owner = session.role === "admin" || session.role === "business";
+  // Prototype split: "Xarid" tab shows purchases, "Ombor" tab shows stock / qabul / tarix.
+  const sectionTabs = tabs.filter((tab) => (section === "orders" ? tab.id === "orders" : tab.id !== "orders"));
   const [reload, setReload] = useState(0);
   const [query, setQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -180,8 +186,13 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
 
   return (
     <section className="section">
-      <h2 className="section-title">Tovarlar</h2>
-      <SegmentedTabs tabs={tabs} active={section} onSelect={selectTab} />
+      <PageHead
+        title={SECTION_TITLE[section]}
+        back={section === "pending" || section === "history" ? true : undefined}
+        right={<MonthPill />}
+      />
+      <GoodsSummary section={section} items={filtered} loaded={data !== null} prices={prices} companiesLink={owner && section === "orders"} navigate={navigate} />
+      {sectionTabs.length > 1 ? <SegmentedTabs tabs={sectionTabs} active={section} onSelect={selectTab} /> : null}
       <div className="goods-tools">
         <SearchBar value={query} onChange={setQuery} placeholder="Model, buyurtma raqami, kompaniya…" />
         <div className="chips goods-companies">
@@ -475,4 +486,80 @@ function writeStored(key: string, value: string): void {
   } catch {
     // Storage unavailable (private mode) — the choice just won't persist.
   }
+}
+
+const SECTION_TITLE: Record<GoodsSection, string> = {
+  orders: "Xaridlar",
+  stock: "Ombor",
+  pending: "Omborga qabul",
+  history: "Qabul tarixi",
+};
+
+function numOf(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/** Navy summary card from the prototype ("Jami xaridlar", ombor qoldig‘i). Computed from the loaded rows only. */
+function GoodsSummary({
+  section,
+  items,
+  loaded,
+  prices,
+  companiesLink,
+  navigate,
+}: {
+  section: GoodsSection;
+  items: unknown[];
+  loaded: boolean;
+  prices: boolean;
+  companiesLink: boolean;
+  navigate: NavigateFunction;
+}) {
+  if (!loaded) return null;
+  const rows = items as Record<string, unknown>[];
+  const companies = new Set(rows.map((row) => companyName(row)).filter(Boolean)).size;
+  let label = "";
+  let value = "";
+  let sub = "";
+  let icon: GlyphName = "ShoppingBag";
+  if (section === "orders") {
+    label = "Jami xaridlar";
+    const count = new Set(rows.map((row) => (row.order_id != null ? String(row.order_id) : String(row.id)))).size;
+    value = prices ? won(rows.reduce((sum, row) => sum + numOf(row.cost), 0)) : count + " ta";
+    sub = (prices ? count + " ta buyurtma" : rows.reduce((sum, row) => sum + numOf(row.qty), 0) + " dona") + (companies ? "   ·   " + companies + " ta kompaniya" : "");
+  } else if (section === "stock") {
+    label = "Ombordagi qoldiq";
+    icon = "Warehouse";
+    value = rows.reduce((sum, row) => sum + numOf(row.available), 0) + " dona";
+    const models = new Set(rows.map((row) => String(row.model ?? ""))).size;
+    const cost = rows.reduce((sum, row) => sum + numOf(row.cost) * numOf(row.available), 0);
+    sub = models + " ta model" + (prices && cost > 0 ? "   ·   " + won(cost) : "");
+  } else if (section === "pending") {
+    label = "Olinmagan yuklar";
+    icon = "Truck";
+    value = rows.reduce((sum, row) => sum + numOf(row.remaining), 0) + " dona";
+    sub = rows.length + " ta qator" + (companies ? "   ·   " + companies + " ta kompaniya" : "");
+  } else {
+    label = "Qabul qilingan";
+    icon = "PackageCheck";
+    value = rows.filter((row) => !row.reversed).reduce((sum, row) => sum + numOf(row.qty), 0) + " dona";
+    sub = rows.length + " ta yozuv";
+  }
+  return (
+    <div className="navy-card">
+      <div className="navy-card-head">
+        <span className="navy-card-label">{label}</span>
+        <Glyph name={icon} size={22} className="navy-card-ico" />
+      </div>
+      <strong className="navy-card-value">{value}</strong>
+      <div className="navy-card-foot">
+        <span className="navy-card-sub">{sub}</span>
+        {companiesLink ? (
+          <button type="button" className="navy-card-link" onClick={() => navigate("/moliya/companies")}>
+            Kompaniyalar<Glyph name="ChevronRight" size={14} />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
 }

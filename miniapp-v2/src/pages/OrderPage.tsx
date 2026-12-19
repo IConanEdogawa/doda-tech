@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
 import { ActionSheet } from "../components/ActionSheet";
+import { PageHead } from "../components/PageHead";
 import { Button } from "../components/ui";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { formatDate, messageOf, safeWon } from "../format";
@@ -52,13 +53,13 @@ export function OrderPage() {
     };
   }, [lotId, reload]);
 
-  if (status.kind === "loading") return <LoadingState />;
+  if (status.kind === "loading") return <section className="section"><PageHead title="Xarid tafsilotlari" back="/tovarlar/orders" /><LoadingState /></section>;
   if (status.kind === "error") {
-    return <ErrorState message={status.message} onRetry={() => setReload((value) => value + 1)} />;
+    return <section className="section"><PageHead title="Xarid tafsilotlari" back="/tovarlar/orders" /><ErrorState message={status.message} onRetry={() => setReload((value) => value + 1)} /></section>;
   }
 
   const { order, finance } = status;
-  if (!order) return <EmptyState title="Buyurtma topilmadi." />;
+  if (!order) return <section className="section"><PageHead title="Xarid tafsilotlari" back="/tovarlar/orders" /><EmptyState title="Buyurtma topilmadi." /></section>;
 
   const params = paramsOf(order);
   const hasFinance = typeof order.order_id === "number" && Boolean(order.version) && Boolean(finance?.version);
@@ -106,6 +107,7 @@ export function OrderPage() {
 
   return (
     <section className="section">
+      <PageHead title="Xarid tafsilotlari" back="/tovarlar/orders" />
       <div className="card goods-order">
         <strong className="row-title">{order.model}</strong>
         {params ? <span className="row-sub">{params}</span> : null}

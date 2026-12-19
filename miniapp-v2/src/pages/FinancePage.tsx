@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
+import { MonthPill, PageHead } from "../components/PageHead";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { SheetForm, idText, isRec, num, recs, showToast, str, today, type SheetField, type Rec } from "../components/SheetForm";
@@ -13,6 +14,13 @@ import type { Session } from "../access";
 import "../finance.css";
 
 type FinanceTab = "banks" | "expenses" | "companies" | "profit";
+
+const FINANCE_TITLE: Record<FinanceTab, string> = {
+  banks: "Karta va limit",
+  expenses: "Xarajatlar",
+  companies: "Kompaniyalar",
+  profit: "Foyda / zarar",
+};
 type ViewData = Record<string, unknown>;
 type Period = { start: string; end: string };
 
@@ -32,12 +40,18 @@ export function FinancePage() {
     if (owner || session.rights.includes("profit_read")) items.push({ id: "profit", label: "Foyda" });
     return items;
   }, [session, owner]);
-  const [active, setActive] = useState<FinanceTab>(() => {
-    if (featureId === "companies" && !owner) return tabs[0]?.id ?? "banks";
-    if (featureId && tabs.some((tab) => tab.id === featureId)) return featureId as FinanceTab;
+  const navigate = useNavigate();
+  const fromUrl: FinanceTab | null =
+    featureId === "companies" && !owner ? null
+    : featureId && tabs.some((tab) => tab.id === featureId) ? (featureId as FinanceTab)
+    : null;
+  const [chosen, setActive] = useState<FinanceTab>(() => {
+    if (fromUrl) return fromUrl;
     const stored = readStored("doda-finance-tab");
     return tabs.some((tab) => tab.id === stored) ? (stored as FinanceTab) : tabs[0]?.id ?? "banks";
   });
+  // The URL decides the sub-tab, so menu links (/moliya/banks, /moliya/companies…) open the right one.
+  const active: FinanceTab = fromUrl ?? (tabs.some((tab) => tab.id === chosen) ? chosen : tabs[0]?.id ?? "banks");
   const [period, setPeriod] = useState<Period>(() => monthPeriod(0));
   const [data, setData] = useState<ViewData>({});
   const [summary, setSummary] = useState<ViewData>({});
@@ -90,12 +104,13 @@ export function FinancePage() {
   const select = (tab: FinanceTab) => {
     setActive(tab);
     writeStored("doda-finance-tab", tab);
+    navigate("/moliya/" + tab, { replace: true });
   };
   const deniedCompanies = featureId === "companies" && !owner;
 
   return (
     <section className="section">
-      <h2 className="section-title">Moliya</h2>
+      <PageHead title={FINANCE_TITLE[active]} back right={<MonthPill />} />
       {owner ? <FinanceSummary data={summary} /> : null}
       <SegmentedTabs tabs={tabs} active={active} onSelect={(id) => select(id as FinanceTab)} />
       {deniedCompanies ? <EmptyState title="Bu bo‘limga ruxsat yo‘q." /> : null}

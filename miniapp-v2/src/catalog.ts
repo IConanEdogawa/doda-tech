@@ -303,6 +303,9 @@ export function featurePath(feature: Feature): string {
   return `${prefix}/${feature.id}`;
 }
 
+const TAB_ROOTS = ["/", "/yangi", "/koproq", "/tovarlar", "/tovarlar/orders", "/tovarlar/stock"];
+
+/** Screens reachable straight from the bottom menu: no Telegram BackButton there. */
 export function isTabRoot(pathname: string): boolean {
-  return TABS.some((tab) => tab.path === pathname);
+  return TAB_ROOTS.includes(pathname);
 }
