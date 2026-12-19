@@ -333,6 +333,80 @@ class Behavior(unittest.TestCase):
             ],
         )
 
+    def lots_of(self, order_id):
+        with core.tx() as conn:
+            return [
+                tuple(row)
+                for row in conn.execute("SELECT model,qty,cost FROM lots WHERE order_id=? ORDER BY id", (order_id,))
+            ]
+
+    def test_receipt_lines_merge_case_and_spacing_insensitive(self):
+        with core.tx() as conn:
+            order_id = self.purchase(
+                conn,
+                order_id="merge-1",
+                order_ids=["merge-1"],
+                card_amount=5000,
+                items=[
+                    dict(model="HP Victus", ram="16 GB", qty=1, line_charge=1000),
+                    dict(model="hp  victus", ram="16  gb", qty=2, line_charge=2000),
+                    dict(model="HP VICTUS ", ram="16 GB", qty=2, line_charge=2000),
+                ],
+            )
+        self.assertEqual(self.lots_of(order_id), [("HP Victus", 5, 5000)])
+
+    def test_receipt_lines_do_not_merge_when_unit_price_differs(self):
+        with core.tx() as conn:
+            order_id = self.purchase(
+                conn,
+                order_id="merge-2",
+                order_ids=["merge-2"],
+                card_amount=3200,
+                items=[
+                    dict(model="HP Victus", qty=1, line_charge=1000),
+                    dict(model="hp victus", qty=1, line_charge=1000),
+                    dict(model="HP Victus", qty=1, line_charge=1200),
+                ],
+            )
+        self.assertEqual(self.lots_of(order_id), [("HP Victus", 2, 2000), ("HP Victus", 1, 1200)])
+
+    def test_full_card_mask_with_conflicting_suffix_requires_confirmation(self):
+        for payload in (
+            {"bank": "hana", "card_number": "12345678****1234", "suffix": "9999"},
+            {"bank": "hana", "prefix": "12345678****1234", "last4_pattern": "999"},
+            {"bank": "hana", "card_number": "12345678****1234", "prefix": "87654321"},
+        ):
+            rows, confident = self.candidates(payload)
+            self.assertFalse(confident, payload)
+            with self.assertRaises(ValueError) as caught:
+                self.matched(payload)
+            self.assertIn("Karta tasdiqlanishi kerak:", str(caught.exception))
+        # Agreeing extra fields keep the automatic match.
+        rows, confident = self.candidates({"bank": "hana", "card_number": "12345678****1234", "suffix": "1234"})
+        self.assertEqual([row["id"] for row in rows], [self.hana])
+        self.assertTrue(confident)
+
+    def test_coupang_prefix_only_requires_confirmation(self):
+        for store in ("Coupang", "쿠팡"):
+            payload = {"bank": "우리", "store": store, "prefix": "94106120"}
+            rows, confident = self.candidates(payload)
+            self.assertEqual([row["id"] for row in rows], [self.woori_b], payload)
+            self.assertFalse(confident, payload)
+        # Other stores and Coupang receipts that also show the tail stay automatic.
+        self.assertTrue(self.candidates({"bank": "우리", "store": "Dyson", "prefix": "94106120"})[1])
+        self.assertTrue(self.candidates({"bank": "우리", "prefix": "94106120"})[1])
+        self.assertTrue(
+            self.candidates({"bank": "우리", "store": "Coupang", "prefix": "94106120", "suffix": "2064"})[1]
+        )
+
+    def test_ensure_schema_creates_miniapp_requests(self):
+        with core.tx() as conn:
+            conn.execute("DROP TABLE miniapp_requests")
+            core.ensure_schema(conn)
+            self.assertIsNotNone(
+                conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='miniapp_requests'").fetchone()
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
