@@ -7,6 +7,8 @@ export type Session = {
   uid: number;
   rights: string[];
   name?: string;
+  /** Companies assigned to an operations staff member (staff_home.companies). */
+  companies?: { id: number; name: string }[];
 };
 
 export function isRole(value: unknown): value is Role {
@@ -38,7 +40,13 @@ export function sessionFromBootstrap(data: Bootstrap): Session {
     data.role === "operations" && isRecord(data.initial) && typeof data.initial.name === "string"
       ? data.initial.name
       : undefined;
-  return { role: data.role, uid: data.uid, rights, name };
+  const companies =
+    data.role === "operations" && isRecord(data.initial) && Array.isArray((data.initial as { companies?: unknown }).companies)
+      ? ((data.initial as { companies: unknown[] }).companies.filter(
+          (item): item is { id: number; name: string } => isRecord(item) && typeof (item as { id?: unknown }).id === "number" && typeof (item as { name?: unknown }).name === "string",
+        ))
+      : undefined;
+  return { role: data.role, uid: data.uid, rights, name, companies };
 }
 
 export type Audience =

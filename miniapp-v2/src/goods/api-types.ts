@@ -142,10 +142,10 @@ export function searchHaystack(section: GoodsSection, item: unknown): string {
     return typeof raw === "string" ? raw : typeof raw === "number" ? String(raw) : "";
   };
   const fields: Record<GoodsSection, string[]> = {
-    pending: ["model", "number", "company_name", "store", "recipient"],
-    stock: ["model", "number", "company_name", "cpu", "gpu", "ram", "ssd", "display", "os", "color"],
-    orders: ["model", "number", "company_name", "store", "cpu", "gpu", "ram", "ssd", "display", "os", "color"],
-    history: ["model", "number", "company_name", "worker"],
+    pending: ["model", "number", "company_name", "company", "store", "recipient"],
+    stock: ["model", "number", "company_name", "company", "cpu", "gpu", "ram", "ssd", "display", "os", "color"],
+    orders: ["model", "number", "company_name", "company", "store", "cpu", "gpu", "ram", "ssd", "display", "os", "color"],
+    history: ["model", "number", "company_name", "company", "worker"],
   };
   return fields[section].map(value).join(" ");
 }

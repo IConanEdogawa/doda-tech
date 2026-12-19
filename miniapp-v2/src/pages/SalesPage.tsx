@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
 import { ActionSheet } from "../components/ActionSheet";
@@ -80,12 +80,21 @@ function CustomersView({ data, navigate, canManage }: { data: unknown; navigate:
   const customers = Array.isArray(data) ? recs(data) : recs(record.customers);
   const stock = recs(record.stock);
   const [query, setQuery] = useState("");
+  const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(false);
+  const wantsPay = params.get("open") === "pay";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ids, setIds] = useState<{ id: string; key: string }>({ id: "", key: "" });
   const totalDebt = customers.reduce((sum, customer) => sum + Math.max(0, num(customer.balance)), 0);
   const manage = canManage && record.can_manage !== false;
+  useEffect(() => {
+    if (params.get("open") === "sale" && manage && stock.length) {
+      openForm();
+      setParams({}, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, stock.length, manage]);
   const openForm = () => {
     setIds({ id: newRequestId(), key: "" });
     setError(null);
@@ -113,6 +122,7 @@ function CustomersView({ data, navigate, canManage }: { data: unknown; navigate:
     <>
       <div className="card sales-summary"><span>Mijozlarning umumiy qarzi</span><strong>{usd(totalDebt)}</strong></div>
       <SearchBar value={query} onChange={setQuery} placeholder="Mijoz ismini izlang…" />
+      {wantsPay ? <p className="note">To‘lov kiritish uchun mijozni tanlang.</p> : null}
       {manage ? (
         stock.length ? <Button onClick={openForm}>+ Yangi mijoz / sotuv</Button> : <p className="row-sub">Yangi sotuv uchun omborda mahsulot bo‘lishi kerak.</p>
       ) : null}
