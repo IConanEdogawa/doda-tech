@@ -239,7 +239,7 @@
             "id": 1,
             "refunded": 0,
             "remaining_refund": 2000000,
-            "version": "3c9f3ebfbff2ad508b461ce805156611caeb2c2841e567023cef7edd974c6e31"
+            "version": "4144ce470da15321783f8d41f32511c2b5b5159a6e7dd5e182ad36ecf58c977b"
           }
         },
         "status": 200
@@ -479,6 +479,23 @@
                 {
                   "balance": 85000,
                   "checks": [],
+                  "fifo_items": [
+                    {
+                      "cost_krw": 1000000,
+                      "device_type": "laptop",
+                      "dt": "2026-11-03",
+                      "fx_rate": null,
+                      "lot_id": 1,
+                      "model": "HP Victus",
+                      "paid_usd_cents": 0,
+                      "qty": 1,
+                      "remaining_usd_cents": 85000,
+                      "sale_id": 1,
+                      "status": "unpaid",
+                      "total_usd_cents": 85000,
+                      "unit_price_usd_cents": 85000
+                    }
+                  ],
                   "goods": [
                     {
                       "dt": "2026-11-03",
@@ -499,6 +516,7 @@
                   "spent": 85000
                 }
               ],
+              "last_fx_rate": "",
               "legacy": [
                 {
                   "customer": "Abu",
@@ -519,6 +537,7 @@
                   "company_name": "ETY GLOBAL",
                   "cost": 2000000,
                   "cpu": "R7",
+                  "device_type": "laptop",
                   "display": "",
                   "dt": "2026-11-01T15:04:05+09:00",
                   "gpu": "",
@@ -531,7 +550,8 @@
                   "qty": 2,
                   "ram": "",
                   "ssd": "",
-                  "store": "Coupang"
+                  "store": "Coupang",
+                  "unit_cost": 1000000
                 }
               ]
             }
@@ -585,6 +605,7 @@
                 "company_name": "ETY GLOBAL",
                 "cost": 2000000,
                 "cpu": "R7",
+                "device_type": "laptop",
                 "display": "",
                 "dt": "2026-11-01T15:04:05+09:00",
                 "gpu": "",
@@ -716,6 +737,19 @@
                 }
               ],
               "end": "2026-11-15",
+              "fx_summary": {
+                "avg_fx_rate": null,
+                "gross_profit_krw": 0,
+                "last_fx_rate": "",
+                "legacy_unrated_usd_cents": 85000,
+                "paid_krw": 0,
+                "paid_usd_cents": 0,
+                "receivable_krw": 0,
+                "receivable_usd_cents": 0,
+                "total_cost_krw": 0,
+                "total_sales_krw": 0,
+                "total_sales_usd_cents": 85000
+              },
               "profit": null,
               "start": "2026-11-01",
               "today": "2026-11-15"
@@ -757,6 +791,7 @@
                   "company_name": "ETY GLOBAL",
                   "cost": 2000000,
                   "cpu": "R7",
+                  "device_type": "laptop",
                   "display": "",
                   "dt": "2026-11-01T15:04:05+09:00",
                   "gpu": "",
@@ -807,6 +842,7 @@
                 "company_name": "ETY GLOBAL",
                 "cost": 2000000,
                 "cpu": "R7",
+                "device_type": "laptop",
                 "display": "",
                 "dt": "2026-11-01T15:04:05+09:00",
                 "gpu": "",
@@ -832,6 +868,7 @@
                 "ram": "",
                 "ssd": "",
                 "store": "Coupang",
+                "unit_cost": 1000000,
                 "unknown_pickup_qty": 0,
                 "version": "77bdf7548f365d6d978420522da3dc93fd09e9cdbd243ba8aeb57c1f3b32e9e8"
               }
@@ -1203,7 +1240,7 @@
             "id": 1,
             "refunded": 0,
             "remaining_refund": 2000000,
-            "version": "3c9f3ebfbff2ad508b461ce805156611caeb2c2841e567023cef7edd974c6e31"
+            "version": "4144ce470da15321783f8d41f32511c2b5b5159a6e7dd5e182ad36ecf58c977b"
           }
         },
         "status": 200
@@ -1441,6 +1478,23 @@
                 {
                   "balance": 85000,
                   "checks": [],
+                  "fifo_items": [
+                    {
+                      "cost_krw": 1000000,
+                      "device_type": "laptop",
+                      "dt": "2026-11-03",
+                      "fx_rate": null,
+                      "lot_id": 1,
+                      "model": "HP Victus",
+                      "paid_usd_cents": 0,
+                      "qty": 1,
+                      "remaining_usd_cents": 85000,
+                      "sale_id": 1,
+                      "status": "unpaid",
+                      "total_usd_cents": 85000,
+                      "unit_price_usd_cents": 85000
+                    }
+                  ],
                   "goods": [
                     {
                       "dt": "2026-11-03",
@@ -1461,6 +1515,7 @@
                   "spent": 85000
                 }
               ],
+              "last_fx_rate": "",
               "legacy": [
                 {
                   "customer": "Abu",
@@ -1481,6 +1536,7 @@
                   "company_name": "ETY GLOBAL",
                   "cost": 2000000,
                   "cpu": "R7",
+                  "device_type": "laptop",
                   "display": "",
                   "dt": "2026-11-01T15:04:05+09:00",
                   "gpu": "",
@@ -1493,7 +1549,8 @@
                   "qty": 2,
                   "ram": "",
                   "ssd": "",
-                  "store": "Coupang"
+                  "store": "Coupang",
+                  "unit_cost": 1000000
                 }
               ]
             }
@@ -1547,6 +1604,7 @@
                 "company_name": "ETY GLOBAL",
                 "cost": 2000000,
                 "cpu": "R7",
+                "device_type": "laptop",
                 "display": "",
                 "dt": "2026-11-01T15:04:05+09:00",
                 "gpu": "",
@@ -1678,6 +1736,19 @@
                 }
               ],
               "end": "2026-11-15",
+              "fx_summary": {
+                "avg_fx_rate": null,
+                "gross_profit_krw": 0,
+                "last_fx_rate": "",
+                "legacy_unrated_usd_cents": 85000,
+                "paid_krw": 0,
+                "paid_usd_cents": 0,
+                "receivable_krw": 0,
+                "receivable_usd_cents": 0,
+                "total_cost_krw": 0,
+                "total_sales_krw": 0,
+                "total_sales_usd_cents": 85000
+              },
               "profit": null,
               "start": "2026-11-01",
               "today": "2026-11-15"
@@ -1719,6 +1790,7 @@
                   "company_name": "ETY GLOBAL",
                   "cost": 2000000,
                   "cpu": "R7",
+                  "device_type": "laptop",
                   "display": "",
                   "dt": "2026-11-01T15:04:05+09:00",
                   "gpu": "",
@@ -1762,6 +1834,7 @@
                 "company_name": "ETY GLOBAL",
                 "cost": 2000000,
                 "cpu": "R7",
+                "device_type": "laptop",
                 "display": "",
                 "dt": "2026-11-01T15:04:05+09:00",
                 "gpu": "",
@@ -1787,6 +1860,7 @@
                 "ram": "",
                 "ssd": "",
                 "store": "Coupang",
+                "unit_cost": 1000000,
                 "unknown_pickup_qty": 0,
                 "version": "77bdf7548f365d6d978420522da3dc93fd09e9cdbd243ba8aeb57c1f3b32e9e8"
               }

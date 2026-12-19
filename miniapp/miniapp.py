@@ -287,6 +287,7 @@ def profit_report(c, start=None, end=None):
                 g["settled"] += 1
                 g["profit"] = (g["profit"] or 0) + z["profit"]
                 g["results"].append({**z, "batch": b["id"], "dt": b["dt"], "name": b["name"], "ready": True})
+    fx_summary = _fx_profit_summary(c, start, end)
     return {
         "start": start,
         "end": end,
@@ -295,6 +296,123 @@ def profit_report(c, start=None, end=None):
         "profit": sum(g["profit"] or 0 for g in groups.values())
         if any(g["settled"] for g in groups.values())
         else None,
+        "fx_summary": fx_summary,
+    }
+
+
+def _fx_profit_summary(c, start, end):
+    """FX-aware sales, cost basis, gross profit, collected vs receivable (nasiya) for [start, end]."""
+    has_exp = export_sales.exists(c)
+    has_rates = bool(
+        c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_v2_sale_rates'").fetchone()
+    )
+    has_sip = bool(
+        c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_item_payments'").fetchone()
+    )
+    sale_cols = {r[1] for r in c.execute("PRAGMA table_info(sales)")}
+    fx_expr = "s.fx_rate" if "fx_rate" in sale_cols else "NULL"
+    cost_expr = "s.cost_krw" if "cost_krw" in sale_cols else "NULL"
+    exp_join = "LEFT JOIN export_lines e ON e.sale=s.id" if has_exp else ""
+    exp_cost_expr = "e.unit_cost" if has_exp else "NULL"
+    rate_join = (
+        "LEFT JOIN customer_v2_sale_rates sr ON sr.batch=e.batch" if (has_exp and has_rates) else ""
+    )
+    batch_rate_expr = "sr.rate" if (has_exp and has_rates) else "NULL"
+
+    rows_data = core.rows(
+        c,
+        f"""
+        SELECT
+            s.id AS sale_id,
+            s.usd_cents AS unit_price_usd_cents,
+            {fx_expr} AS sale_fx_rate,
+            {cost_expr} AS sale_cost_krw,
+            {exp_cost_expr} AS export_cost_krw,
+            {batch_rate_expr} AS batch_fx_rate,
+            SUM(a.qty - a.returned) AS active_qty,
+            l.qty AS lot_qty,
+            l.cost AS lot_cost
+        FROM sales s
+        JOIN allocations a ON a.sale=s.id
+        JOIN lots l ON l.id=a.lot
+        {exp_join}
+        {rate_join}
+        WHERE substr(s.dt,1,10) BETWEEN ? AND ?
+        GROUP BY s.id
+        HAVING SUM(a.qty - a.returned) > 0
+        """,
+        (start, end),
+    )
+
+    paid_by_sale = {}
+    if has_sip and rows_data:
+        sale_ids = [r["sale_id"] for r in rows_data]
+        for offset in range(0, len(sale_ids), 200):
+            chunk = sale_ids[offset : offset + 200]
+            for pr in c.execute(
+                "SELECT sale, COALESCE(SUM(amount_usd_cents),0) u, COALESCE(SUM(amount_krw),0) k "
+                "FROM sale_item_payments WHERE sale IN (" + ",".join("?" for _ in chunk) + ") GROUP BY sale",
+                chunk,
+            ):
+                paid_by_sale[pr[0]] = (int(pr[1]), int(pr[2]))
+
+    total_sales_usd = 0
+    rated_sales_usd = 0
+    total_sales_krw = 0
+    total_cost_krw = 0
+    paid_usd = 0
+    paid_krw = 0
+    receivable_usd = 0
+    receivable_krw = 0
+    legacy_unrated_usd = 0
+
+    for r in rows_data:
+        qty = int(r["active_qty"])
+        usd_total = qty * int(r["unit_price_usd_cents"])
+        total_sales_usd += usd_total
+        fx = r["sale_fx_rate"]
+        if fx is None and r["batch_fx_rate"]:
+            try:
+                fx = float(r["batch_fx_rate"])
+            except (ValueError, TypeError):
+                fx = None
+        cost = r["sale_cost_krw"]
+        if cost is None:
+            cost = r["export_cost_krw"]
+        if cost is None and r["lot_qty"]:
+            cost = round(int(r["lot_cost"]) * qty / int(r["lot_qty"]))
+        cost = int(cost or 0)
+
+        p_usd, p_krw = paid_by_sale.get(r["sale_id"], (0, 0))
+        p_usd = min(usd_total, p_usd)
+        rem_usd = max(0, usd_total - p_usd)
+
+        if fx is not None and fx > 0:
+            rated_sales_usd += usd_total
+            total_cost_krw += cost
+            rem_krw = round(rem_usd * fx / 100)
+            sale_krw = (p_krw if p_usd > 0 else 0) + rem_krw
+            total_sales_krw += sale_krw
+            paid_usd += p_usd
+            paid_krw += p_krw
+            receivable_usd += rem_usd
+            receivable_krw += rem_krw
+        else:
+            legacy_unrated_usd += usd_total
+
+    avg_fx = round(total_sales_krw * 100 / rated_sales_usd, 2) if rated_sales_usd > 0 else None
+    return {
+        "total_sales_usd_cents": total_sales_usd,
+        "total_sales_krw": total_sales_krw,
+        "total_cost_krw": total_cost_krw,
+        "gross_profit_krw": total_sales_krw - total_cost_krw,
+        "paid_usd_cents": paid_usd,
+        "paid_krw": paid_krw,
+        "receivable_usd_cents": receivable_usd,
+        "receivable_krw": receivable_krw,
+        "legacy_unrated_usd_cents": legacy_unrated_usd,
+        "avg_fx_rate": avg_fx,
+        "last_fx_rate": customer_v2.last_fx_rate(c),
     }
 
 
@@ -358,6 +476,9 @@ def data(c, view, start=None, end=None, light=False):
         for x in stock:
             x["company_name"] = names.get(x["company"], "Noma’lum")
             x["version"] = product_version(x)
+            specs = " ".join(str(x.get(k) or "") for k in ("cpu", "gpu", "ram", "ssd", "display", "os", "color"))
+            x["device_type"] = core.infer_device_type(x.get("model"), specs, x.get("device_type"))
+            x["unit_cost"] = round(x["cost"] / x["qty"]) if x.get("qty") else 0
         if stock:
             ids = [x["id"] for x in stock]
             events = []
@@ -391,11 +512,13 @@ def data(c, view, start=None, end=None, light=False):
         )
     if view == "orders":
         records = query(
-            "SELECT l.id,l.model,l.cpu,l.gpu,l.ram,l.ssd,l.display,l.os,l.color,l.qty,l.cost,l.canceled,o.id order_id,o.dt,o.number,o.store,b.company,c.name company_name,p.recipient FROM lots l JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies c ON c.id=b.company JOIN profiles p ON p.id=o.profile ORDER BY o.dt DESC,l.id DESC"
+            "SELECT l.id,l.model,l.cpu,l.gpu,l.ram,l.ssd,l.display,l.os,l.color,l.device_type,l.qty,l.cost,l.canceled,o.id order_id,o.dt,o.number,o.store,b.company,c.name company_name,p.recipient FROM lots l JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies c ON c.id=b.company JOIN profiles p ON p.id=o.profile ORDER BY o.dt DESC,l.id DESC"
         )
         financial = {}
         for r in records:
             r["version"] = product_version(r)
+            specs = " ".join(str(r.get(k) or "") for k in ("cpu", "gpu", "ram", "ssd", "display", "os", "color"))
+            r["device_type"] = core.infer_device_type(r.get("model"), specs, r.get("device_type"))
             if not light:
                 if r["order_id"] not in financial:
                     financial[r["order_id"]] = finance_admin.view(c, r["order_id"])
@@ -535,6 +658,8 @@ ALLOWED = {
     "edit_product",
     "customer_v2_create",
     "customer_v2_pay",
+    "ombor_cart_sell",
+    "customer_debt_pay",
     "export_create",
     "export_receipt",
     "export_exchange",
@@ -562,6 +687,8 @@ ALLOWED.update(RELEASE)
 EXTRA = {
     "customer_v2_create": 4,
     "customer_v2_pay": 6,
+    "ombor_cart_sell": 8,
+    "customer_debt_pay": 6,
     "export_create": 3,
     "export_receipt": 5,
     "export_exchange": 3,
@@ -600,6 +727,8 @@ _DETAIL_COMMANDS = {
 _PLAIN_COMMANDS = {
     "customer_v2_create": lambda connection, _user, args, _worker: customer_v2.create(connection, args),
     "customer_v2_pay": lambda connection, _user, args, _worker: customer_v2.payment(connection, args),
+    "ombor_cart_sell": lambda connection, _user, args, _worker: customer_v2.cart_sell(connection, args),
+    "customer_debt_pay": lambda connection, _user, args, _worker: customer_v2.debt_pay(connection, args),
     "export_create": lambda connection, _user, args, _worker: export_sales.create(connection, args),
     "export_receipt": lambda connection, _user, args, _worker: export_sales.receipt(connection, args),
     "export_exchange": lambda connection, _user, args, _worker: export_sales.exchange(connection, args),
@@ -626,7 +755,7 @@ def action(connection, user, command, args, request_id):
         or len(args) != (EXTRA[command] if command in EXTRA else len(SPEC[command][2]))
         or any(
             not isinstance(value, str)
-            or len(value) > (24000 if command in ("export_create", "customer_v2_create") and index == 2 else 500)
+            or len(value) > (24000 if command in ("export_create", "customer_v2_create", "ombor_cart_sell") and index == 2 else 500)
             for index, value in enumerate(args)
         )
     ):

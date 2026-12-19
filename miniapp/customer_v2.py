@@ -153,6 +153,8 @@ def payment(c, args):
             c.execute("INSERT INTO export_receipts VALUES(?,?,?,?)", (p, b, kw, ex))
     if core.customer_balance(c, k) != opening - a:
         raise ValueError("Hisob mos kelmadi.")
+    _record_fifo_allocations(c, g, k, a, w, float(r), dt)
+    _save_last_fx_rate(c, str(r))
     snapshot(c, k, "payment", g, dt, opening, [], [{"dt": dt, "amount": a}])
     return g
 
@@ -201,6 +203,8 @@ def history(c, k):
                     "won": x["won"],
                     "rate": x["rate"],
                     "exchange_dt": x["exchange_dt"],
+                    "currency": x.get("currency") or "USD",
+                    "original_amount": x.get("original_amount") or x["amount"],
                     "group": x["id"],
                 }
             )
@@ -279,9 +283,301 @@ def view(c):
             ]
             if exists(c)
             else [],
+            fifo_items=item_debt_schedule(c, x["id"]),
         )
         for b in d["batches"]:
             if b["customer"] == x["id"] and exists(c):
                 rr = c.execute("SELECT rate FROM customer_v2_sale_rates WHERE batch=?", (b["id"],)).fetchone()
                 b["quote_rate"] = rr[0] if rr else None
+    d["last_fx_rate"] = last_fx_rate(c)
     return d
+
+
+def last_fx_rate(c):
+    row = c.execute("SELECT value FROM meta WHERE key='last_fx_rate'").fetchone()
+    if row and row[0]:
+        return row[0]
+    if exists(c):
+        row = c.execute("SELECT rate FROM customer_v2_sale_rates ORDER BY batch DESC LIMIT 1").fetchone()
+        if row and row[0]:
+            return row[0]
+        row = c.execute("SELECT rate FROM customer_v2_payments ORDER BY id DESC LIMIT 1").fetchone()
+        if row and row[0]:
+            return row[0]
+    return ""
+
+
+def _save_last_fx_rate(c, rate_str):
+    c.execute(
+        "INSERT INTO meta(key,value) VALUES('last_fx_rate',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (str(rate_str),),
+    )
+
+
+def _has_table(c, name):
+    return c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
+
+
+def _has_col(c, table, col):
+    return col in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+
+
+def item_debt_schedule(c, k, exclude_payment_usd_cents=0):
+    """Return active sale items for customer k in strict FIFO order with paid/remaining amounts."""
+    has_exp = export_sales.exists(c)
+    has_rates = _has_table(c, "customer_v2_sale_rates")
+    has_sip = _has_table(c, "sale_item_payments")
+    has_sale_fx = _has_col(c, "sales", "fx_rate")
+    has_sale_cost = _has_col(c, "sales", "cost_krw")
+    has_lot_dtype = _has_col(c, "lots", "device_type")
+
+    fx_expr = "s.fx_rate" if has_sale_fx else "NULL"
+    cost_expr = "s.cost_krw" if has_sale_cost else "NULL"
+    dtype_expr = "l.device_type" if has_lot_dtype else "''"
+    exp_join = "LEFT JOIN export_lines e ON e.sale=s.id" if has_exp else ""
+    exp_cost_expr = "e.unit_cost" if has_exp else "NULL"
+    rate_join = (
+        "LEFT JOIN customer_v2_sale_rates sr ON sr.batch=e.batch" if (has_exp and has_rates) else ""
+    )
+    batch_rate_expr = "sr.rate" if (has_exp and has_rates) else "NULL"
+
+    rows_data = core.rows(
+        c,
+        f"""
+        SELECT
+            s.id AS sale_id,
+            s.dt AS dt,
+            s.model AS model,
+            s.usd_cents AS unit_price_usd_cents,
+            {fx_expr} AS sale_fx_rate,
+            {cost_expr} AS sale_cost_krw,
+            {exp_cost_expr} AS export_cost_krw,
+            {batch_rate_expr} AS batch_fx_rate,
+            MIN(a.lot) AS lot_id,
+            SUM(a.qty - a.returned) AS active_qty,
+            l.qty AS lot_qty,
+            l.cost AS lot_cost,
+            l.cpu, l.gpu, l.ram, l.ssd, l.display, l.os, l.color,
+            {dtype_expr} AS raw_device_type
+        FROM sales s
+        JOIN allocations a ON a.sale=s.id
+        JOIN lots l ON l.id=a.lot
+        {exp_join}
+        {rate_join}
+        WHERE s.customer=?
+        GROUP BY s.id
+        HAVING SUM(a.qty - a.returned) > 0
+        ORDER BY s.dt ASC, s.id ASC
+        """,
+        (k,),
+    )
+
+    explicit_by_sale = {}
+    if has_sip:
+        for r in core.rows(
+            c,
+            """
+            SELECT sp.sale, COALESCE(SUM(sp.amount_usd_cents), 0) AS paid
+            FROM sale_item_payments sp
+            JOIN sales s ON s.id=sp.sale
+            WHERE s.customer=?
+            GROUP BY sp.sale
+            """,
+            (k,),
+        ):
+            explicit_by_sale[r["sale"]] = int(r["paid"])
+
+    total_explicit = sum(explicit_by_sale.values())
+    total_all_paid = c.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM customer_payments WHERE customer=?", (k,)
+    ).fetchone()[0]
+    effective_paid = max(0, int(total_all_paid) - int(exclude_payment_usd_cents))
+    legacy_unallocated = max(0, effective_paid - total_explicit)
+
+    schedule = []
+    for r in rows_data:
+        active_qty = int(r["active_qty"])
+        unit_price = int(r["unit_price_usd_cents"])
+        total_usd = active_qty * unit_price
+        paid = min(total_usd, explicit_by_sale.get(r["sale_id"], 0))
+        if legacy_unallocated > 0 and paid < total_usd:
+            take = min(legacy_unallocated, total_usd - paid)
+            paid += take
+            legacy_unallocated -= take
+        remaining = max(0, total_usd - paid)
+        status = "paid" if remaining == 0 else ("partial" if paid > 0 else "unpaid")
+        fx_val = r["sale_fx_rate"]
+        if fx_val is None and r["batch_fx_rate"]:
+            try:
+                fx_val = float(r["batch_fx_rate"])
+            except (ValueError, TypeError):
+                fx_val = None
+        cost_krw = r["sale_cost_krw"]
+        if cost_krw is None:
+            cost_krw = r["export_cost_krw"]
+        if cost_krw is None and r["lot_qty"]:
+            cost_krw = round(int(r["lot_cost"]) * active_qty / int(r["lot_qty"]))
+        specs = " ".join(str(r[f] or "") for f in ("cpu", "gpu", "ram", "ssd", "display", "os", "color"))
+        schedule.append(
+            {
+                "sale_id": r["sale_id"],
+                "lot_id": r["lot_id"],
+                "dt": r["dt"],
+                "model": r["model"],
+                "device_type": core.infer_device_type(r["model"], specs, r["raw_device_type"]),
+                "qty": active_qty,
+                "unit_price_usd_cents": unit_price,
+                "total_usd_cents": total_usd,
+                "paid_usd_cents": paid,
+                "remaining_usd_cents": remaining,
+                "status": status,
+                "fx_rate": fx_val,
+                "cost_krw": int(cost_krw) if cost_krw is not None else 0,
+            }
+        )
+    return schedule
+
+
+def _record_fifo_allocations(c, group_id, customer_id, amount_usd_cents, won_krw, fx_rate_float, dt):
+    """Allocate a customer payment strictly FIFO across oldest unpaid sale items."""
+    init(c)
+    schedule = item_debt_schedule(c, customer_id, exclude_payment_usd_cents=amount_usd_cents)
+    left = int(amount_usd_cents)
+    allocs = []
+    for item in schedule:
+        if left <= 0:
+            break
+        rem = item["remaining_usd_cents"]
+        if rem <= 0:
+            continue
+        take = min(left, rem)
+        allocs.append((item["sale_id"], take))
+        left -= take
+    if not allocs:
+        return
+    krw_parts = export_sales.allocate(int(won_krw), [t for _, t in allocs]) if won_krw else [0] * len(allocs)
+    for (sale_id, usd_part), krw_part in zip(allocs, krw_parts):
+        c.execute(
+            "INSERT INTO sale_item_payments(payment_group,sale,amount_usd_cents,amount_krw,fx_rate,dt) VALUES(?,?,?,?,?,?)",
+            (group_id, sale_id, usd_part, krw_part, float(fx_rate_float), dt),
+        )
+
+
+def debt_pay(c, args):
+    """Pay customer debt in USD or KRW with FX rate; allocates strictly FIFO across items."""
+    customer_id, amount, currency, fx_rate, dt, _note = args
+    k = core.num(customer_id)
+    curr = str(currency or "USD").strip().upper()
+    if curr not in ("USD", "KRW"):
+        raise ValueError("Valyuta USD yoki KRW bo‘lishi kerak.")
+    r = rate(fx_rate)
+    dt = export_sales.valid_date(dt or core.today())
+    opening = core.customer_balance(c, k)
+    if opening <= 0:
+        raise ValueError("Mijozda ochiq qarz yo‘q.")
+    if curr == "KRW":
+        w = export_sales.won(amount)
+        usd_cents = int((Decimal(w) / r * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+        if usd_cents <= 0:
+            raise ValueError("To‘lov summasi juda kichik.")
+        # Allow exact KRW payoff of full debt even if +/-1 cent rounding occurs.
+        exact_full_krw = int((Decimal(opening) * r / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+        if usd_cents == opening + 1 and w == exact_full_krw:
+            usd_cents = opening
+        orig_amount = w
+    else:
+        usd_cents = export_sales.cents(amount)
+        w = export_sales.won(str((Decimal(usd_cents) * r / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+        orig_amount = usd_cents
+    g = payment(c, [str(k), str(Decimal(usd_cents) / 100), dt, str(r), dt, str(w)])
+    c.execute(
+        "UPDATE customer_v2_payments SET currency=?, original_amount=? WHERE id=?",
+        (curr, orig_amount, g),
+    )
+    return g
+
+
+def cart_sell(c, args):
+    """Create a multi-item Ombor cart sale in USD with FX rate and optional full/partial nasiya payment."""
+    name, dt, items_json, fx_rate, payment_mode, paid_amount, paid_currency, paid_fx_rate = args
+    name = core.val(name, "Mijoz")
+    dt = export_sales.valid_date(dt or core.today())
+    r = rate(fx_rate)
+    mode = str(payment_mode or "full").strip().lower()
+    if mode not in ("full", "nasiya"):
+        raise ValueError("To‘lov turi noto‘g‘ri.")
+    try:
+        items = json.loads(items_json)
+    except json.JSONDecodeError:
+        raise ValueError("Savatcha ma’lumoti noto‘g‘ri.") from None
+    if not isinstance(items, list) or not 1 <= len(items) <= 50:
+        raise ValueError("1–50 ta mahsulot tanlang.")
+
+    stock = {row["id"]: row for row in core.inventory(c)}
+    used = set()
+    prepared = []
+    for entry in items:
+        if not isinstance(entry, dict):
+            raise ValueError("Mahsulot maydonlari noto‘g‘ri.")
+        lot_id = core.num(entry.get("lot_id"))
+        qty = core.num(entry.get("qty"))
+        unit_price_cents = export_sales.cents(str(entry.get("unit_price_usd", "")))
+        lot = stock.get(lot_id)
+        if lot_id in used or not lot or qty > lot["available"] or lot["dt"][:10] > dt:
+            raise ValueError("Ombor qoldig‘i yoki mahsulot tanlovini tekshiring.")
+        if qty * unit_price_cents > 10**12:
+            raise ValueError("Sotuv summasi juda katta.")
+        used.add(lot_id)
+        consumed = lot["picked"] - lot["available"]
+        base = lot["cost"] // lot["qty"]
+        rem = lot["cost"] % lot["qty"]
+        cost_krw = base * qty + max(0, min(consumed + qty, rem) - min(consumed, rem))
+        prepared.append((lot, qty, unit_price_cents, cost_krw))
+
+    init(c)
+    k = core.customer(c, name)
+    opening = core.customer_balance(c, k)
+    batch = core.insert(
+        c,
+        "INSERT INTO export_batches(customer,dt,cargo_krw,other_krw,cost_note) VALUES(?,?,0,0,'Ombor savatcha')",
+        (k, dt),
+    )
+    c.execute("INSERT INTO customer_v2_sale_rates VALUES(?,?)", (batch, str(r)))
+    _save_last_fx_rate(c, str(r))
+
+    for lot, qty, unit_price_cents, cost_krw in prepared:
+        sid = core.sale(c, name, lot["model"], qty, str(Decimal(unit_price_cents) / 100), dt, [lot["id"]])
+        c.execute("UPDATE sales SET fx_rate=?, cost_krw=? WHERE id=?", (float(r), cost_krw, sid))
+        c.execute(
+            "INSERT INTO export_lines VALUES(?,?,?,?,?,?,?,?)",
+            (sid, batch, lot["id"], qty, cost_krw, 0, 0, unit_price_cents),
+        )
+
+    v = export_sales.get_batch(c, batch)
+    snapshot(c, k, "sale", batch, dt, opening, [{**public_line(x), "dt": dt} for x in v["lines"]], [])
+
+    batch_total = sum(qty * unit_price_cents for _, qty, unit_price_cents, _ in prepared)
+    p_curr = str(paid_currency or "USD").strip().upper()
+    if p_curr not in ("USD", "KRW"):
+        raise ValueError("Valyuta USD yoki KRW bo‘lishi kerak.")
+    p_rate_str = str(paid_fx_rate).strip() if str(paid_fx_rate or "").strip() else str(r)
+
+    if mode == "full":
+        pr = rate(p_rate_str)
+        if p_curr == "KRW":
+            full_krw = int((Decimal(batch_total) * pr / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+            debt_pay(c, [str(k), str(full_krw), "KRW", str(pr), dt, "Savatcha to‘liq to‘lov"])
+        else:
+            debt_pay(c, [str(k), str(Decimal(batch_total) / 100), "USD", str(pr), dt, "Savatcha to‘liq to‘lov"])
+    else:
+        raw_paid = str(paid_amount or "").strip()
+        if raw_paid:
+            try:
+                parsed_paid = Decimal(raw_paid)
+            except InvalidOperation:
+                raise ValueError("Olingan summa noto‘g‘ri.") from None
+            if parsed_paid < 0:
+                raise ValueError("Olingan summa manfiy bo‘lmasin.")
+            if parsed_paid > 0:
+                debt_pay(c, [str(k), raw_paid, p_curr, p_rate_str, dt, "Savatcha qisman to‘lov"])
+    return batch

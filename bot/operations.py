@@ -369,6 +369,8 @@ def global_right(c, uid, right):
 SALES_COMMANDS = {
     "customer_v2_create",
     "customer_v2_pay",
+    "ombor_cart_sell",
+    "customer_debt_pay",
     "export_create",
     "export_receipt",
     "export_exchange",
