@@ -336,9 +336,7 @@ def item_debt_schedule(c, k, exclude_payment_usd_cents=0):
     dtype_expr = "l.device_type" if has_lot_dtype else "''"
     exp_join = "LEFT JOIN export_lines e ON e.sale=s.id" if has_exp else ""
     exp_cost_expr = "e.unit_cost" if has_exp else "NULL"
-    rate_join = (
-        "LEFT JOIN customer_v2_sale_rates sr ON sr.batch=e.batch" if (has_exp and has_rates) else ""
-    )
+    rate_join = "LEFT JOIN customer_v2_sale_rates sr ON sr.batch=e.batch" if (has_exp and has_rates) else ""
     batch_rate_expr = "sr.rate" if (has_exp and has_rates) else "NULL"
 
     rows_data = core.rows(

@@ -306,17 +306,13 @@ def _fx_profit_summary(c, start, end):
     has_rates = bool(
         c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_v2_sale_rates'").fetchone()
     )
-    has_sip = bool(
-        c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_item_payments'").fetchone()
-    )
+    has_sip = bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_item_payments'").fetchone())
     sale_cols = {r[1] for r in c.execute("PRAGMA table_info(sales)")}
     fx_expr = "s.fx_rate" if "fx_rate" in sale_cols else "NULL"
     cost_expr = "s.cost_krw" if "cost_krw" in sale_cols else "NULL"
     exp_join = "LEFT JOIN export_lines e ON e.sale=s.id" if has_exp else ""
     exp_cost_expr = "e.unit_cost" if has_exp else "NULL"
-    rate_join = (
-        "LEFT JOIN customer_v2_sale_rates sr ON sr.batch=e.batch" if (has_exp and has_rates) else ""
-    )
+    rate_join = "LEFT JOIN customer_v2_sale_rates sr ON sr.batch=e.batch" if (has_exp and has_rates) else ""
     batch_rate_expr = "sr.rate" if (has_exp and has_rates) else "NULL"
 
     rows_data = core.rows(
@@ -755,7 +751,8 @@ def action(connection, user, command, args, request_id):
         or len(args) != (EXTRA[command] if command in EXTRA else len(SPEC[command][2]))
         or any(
             not isinstance(value, str)
-            or len(value) > (24000 if command in ("export_create", "customer_v2_create", "ombor_cart_sell") and index == 2 else 500)
+            or len(value)
+            > (24000 if command in ("export_create", "customer_v2_create", "ombor_cart_sell") and index == 2 else 500)
             for index, value in enumerate(args)
         )
     ):

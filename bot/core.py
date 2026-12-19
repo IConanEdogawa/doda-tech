@@ -312,9 +312,13 @@ def infer_device_type(model, specs="", explicit=None):
         if any(kw in haystack for kw in keywords):
             return kind
     # Spec-based heuristic: CPU + RAM/SSD usually indicates a laptop unless desktop matched above.
-    if specs and any(tok in haystack for tok in ("rtx ", "gtx ", "ryzen ", "core i", "core ultra", "m1", "m2", "m3", "m4")):
+    if specs and any(
+        tok in haystack for tok in ("rtx ", "gtx ", "ryzen ", "core i", "core ultra", "m1", "m2", "m3", "m4")
+    ):
         return "laptop"
     return chosen or "other"
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS companies(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS banks(id INTEGER PRIMARY KEY,company INTEGER NOT NULL REFERENCES companies,bank TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('credit','debit')),limit_krw INTEGER NOT NULL,opening INTEGER NOT NULL,UNIQUE(company,bank,kind));
