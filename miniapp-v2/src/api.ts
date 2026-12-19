@@ -55,6 +55,14 @@ function authFields(): Record<string, unknown> {
   return { initData: initData.raw() ?? "" };
 }
 
+/**
+ * /api/action accepts args only as strings. Converts every arg with String(v) and sends the given requestId
+ * (or a fresh one). Pass the sheet's requestId so a retry of the same payload stays idempotent.
+ */
+export async function action<T = unknown>(cmd: string, args: readonly unknown[], requestId: string = newRequestId()): Promise<T> {
+  return api<T>("action", { cmd, args: args.map((value) => (value == null ? "" : String(value))), requestId });
+}
+
 /** Stable id for a later /api/action call. Reuse it when retrying the same payload. */
 export function newRequestId(): string {
   return crypto.randomUUID();

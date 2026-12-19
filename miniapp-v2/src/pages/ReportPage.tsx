@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { ErrorState, LoadingState } from "../components/States";
-import { messageOf, won } from "../format";
+import { messageOf, usd, won } from "../format";
 import { useSession } from "../session";
 
 export function ReportPage() {
@@ -35,6 +35,28 @@ export function ReportPage() {
   }, [period]);
 
   const owner = session.role === "admin" || session.role === "business";
+  const cards: { title: string; value: string; zero: boolean }[] = [];
+  if (owner || session.rights.includes("profit_read")) {
+    const value = numberValue((data.profit as Record<string, unknown>)?.profit);
+    cards.push({ title: "Foyda / zarar", value: won(value), zero: value === 0 });
+  }
+  if (owner || session.rights.includes("expenses")) {
+    const value = expenseTotal(data.expenses);
+    cards.push({ title: "Xarajatlar", value: won(value), zero: value === 0 });
+  }
+  if (owner || session.role === "operations") {
+    const home = data.home && typeof data.home === "object" ? (data.home as Record<string, unknown>) : {};
+    const value = numberValue(home.purchases ?? home.period_purchases);
+    cards.push({ title: "Xaridlar", value: homePurchases(data.home), zero: value === 0 });
+    const debt = companyDebt(data.companies);
+    cards.push({ title: "Kompaniya qoldig‘i", value: won(debt), zero: debt === 0 });
+  }
+  if (owner || session.rights.includes("sales_read")) {
+    const debt = customerDebt(data.customers);
+    cards.push({ title: "Mijozlar qarzi", value: usd(debt), zero: debt === 0 });
+  }
+  const noAccess = !owner && cards.length === 0;
+  const allZero = !owner && cards.length > 0 && cards.every((card) => card.zero);
   return (
     <section className="section">
       <h2 className="section-title">Hisobot</h2>
@@ -45,11 +67,14 @@ export function ReportPage() {
       />
       {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={() => setPeriod(period)} /> : (
         <>
-          {owner || session.rights.includes("profit_read") ? <ReportCard title="Foyda / zarar" value={won(numberValue((data.profit as Record<string, unknown>)?.profit))} /> : null}
-          {owner || session.rights.includes("expenses") ? <ReportCard title="Xarajatlar" value={won(expenseTotal(data.expenses))} /> : null}
-          {owner || session.role === "operations" ? <ReportCard title="Xaridlar" value={homePurchases(data.home)} /> : null}
-          {owner || session.role === "operations" ? <ReportCard title="Kompaniya qoldig‘i" value={won(companyDebt(data.companies))} /> : null}
-          {owner || session.rights.includes("sales_read") ? <ReportCard title="Mijozlar qarzi" value={won(customerDebt(data.customers))} /> : null}
+          {noAccess ? (
+            <p className="note">Bu bo‘lim ma’lumotlari faqat rahbar va biznes roli uchun ochiq. Sizga ruxsat berilgan hisobotlar yo‘q.</p>
+          ) : (
+            <>
+              {allZero ? <p className="note">Bu davr uchun sizga ko‘rinadigan ma’lumot yo‘q yoki barcha ko‘rsatkichlar nol. Batafsil hisobotlar rahbar va biznes roli uchun ochiq.</p> : null}
+              {cards.map((card) => <ReportCard key={card.title} title={card.title} value={card.value} />)}
+            </>
+          )}
         </>
       )}
     </section>

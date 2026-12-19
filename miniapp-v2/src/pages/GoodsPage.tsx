@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useNavigate, useParams, type NavigateFunction } from "react-router-dom";
 
-import { api, newRequestId } from "../api";
+import { action as runAction, api, newRequestId } from "../api";
 import { featuresFor, type Feature } from "../catalog";
 import { GoodsCard } from "../components/GoodsCard";
 import { SearchBar } from "../components/SearchBar";
@@ -308,7 +308,7 @@ function PendingPickupCard({ pickup }: { pickup: PickupItem }) {
     setBusy(true);
     setError(null);
     try {
-      await api("action", { cmd: "pick", args: [pickup.id, quantity], requestId });
+      await runAction("pick", [pickup.id, quantity], requestId);
       setOpen(false);
       showToast("✓ Saqlandi");
       window.dispatchEvent(new Event("doda-reload"));
@@ -360,7 +360,7 @@ function HistoryCard({ history }: { history: HistoryItem }) {
     setBusy(true);
     setError(null);
     try {
-      await api("action", { cmd: "undo_pick", args: [history.id], requestId });
+      await runAction("undo_pick", [history.id], requestId);
       setOpen(false);
       showToast("✓ Saqlandi");
       window.dispatchEvent(new Event("doda-reload"));
