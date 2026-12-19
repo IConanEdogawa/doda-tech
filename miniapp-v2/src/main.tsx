@@ -12,8 +12,6 @@ const root = document.getElementById("root");
 if (!root) throw new Error("root");
 const appRoot = createRoot(root);
 
-void boot();
-
 async function boot() {
   try {
     if (import.meta.env.VITE_DODA_DEV === "1") {
@@ -77,3 +75,6 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: unknown 
     return this.props.children;
   }
 }
+
+// Start only after ErrorBoundary (a class, in the TDZ until declared) is initialized.
+void boot();

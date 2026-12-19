@@ -1,8 +1,7 @@
-import { miniApp, useSignal } from "@tma.js/sdk-react";
-import { useEffect, useState } from "react";
+import { miniApp } from "@tma.js/sdk-react";
+import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
-import { devAuth } from "./env";
 import { Shell } from "./components/Shell";
 import { Gate } from "./components/ui";
 import { DeniedPage } from "./pages/DeniedPage";
@@ -16,34 +15,22 @@ import { SalesPage } from "./pages/SalesPage";
 import { CustomerPage } from "./pages/CustomerPage";
 import { MorePage } from "./pages/MorePage";
 import { ReportPage } from "./pages/ReportPage";
+import { MenuHome } from "./pages/MenuHome";
+import { PlusPage } from "./pages/PlusPage";
+import { ReceiptPage } from "./pages/ReceiptPage";
 import { SessionProvider, useSession } from "./session";
 
 export function App() {
-  const telegramDark = useSignal(miniApp.isDark);
-  const [devDark, setDevDark] = useState<boolean | null>(null);
-  const dev = import.meta.env.VITE_DODA_DEV === "1" && devAuth();
-
-  useEffect(() => {
-    if (!dev) return;
-    let stop = () => {};
-    void import("./dev/runtime").then((mod) => {
-      if (!mod.devActive()) return;
-      setDevDark(mod.devScheme() === "dark");
-      stop = mod.onDevScheme((scheme) => setDevDark(scheme === "dark"));
-    });
-    return () => stop();
-  }, [dev]);
-
-  const dark = devDark ?? telegramDark;
+  // The prototype design is light only: ignore Telegram's dark color scheme.
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = dark ? "dark" : "light";
-    root.style.colorScheme = dark ? "dark" : "light";
+    root.dataset.theme = "light";
+    root.style.colorScheme = "light";
     // Paint Telegram's native header and bottom bar in the app's own palette.
-    miniApp.setHeaderColor.ifAvailable(dark ? "#0c1211" : "#f2f5f4");
-    miniApp.setBgColor.ifAvailable(dark ? "#0c1211" : "#f2f5f4");
-    miniApp.setBottomBarColor.ifAvailable(dark ? "#151d1b" : "#ffffff");
-  }, [dark]);
+    miniApp.setHeaderColor.ifAvailable("#F3F6F9");
+    miniApp.setBgColor.ifAvailable("#F3F6F9");
+    miniApp.setBottomBarColor.ifAvailable("#FFFFFF");
+  }, []);
 
   return (
     <BrowserRouter basename="/v2">
@@ -62,6 +49,8 @@ function Access() {
       <Route element={<Shell />}>
         <Route index element={<HomePage />} />
         <Route path="qidiruv" element={<SearchPage />} />
+        <Route path="yangi" element={<PlusPage />} />
+        <Route path="chek" element={<ReceiptPage />} />
         <Route path="bosh/:featureId" element={<FeaturePage tab="home" />} />
         <Route path="tovarlar" element={<GoodsPage />} />
         <Route path="tovarlar/lot/:lotId" element={<OrderPage />} />
@@ -71,7 +60,7 @@ function Access() {
         <Route path="savdo/mijoz/:name" element={<CustomerPage />} />
         <Route path="moliya" element={<FinancePage />} />
         <Route path="moliya/:featureId" element={<FinancePage />} />
-        <Route path="koproq" element={<MorePage />} />
+        <Route path="koproq" element={<MenuHome />} />
         <Route path="koproq/:featureId" element={<MorePage />} />
         <Route path="koproq/hisobot" element={<ReportPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

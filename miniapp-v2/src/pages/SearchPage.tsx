@@ -1,3 +1,4 @@
+import { PageHead } from "../components/PageHead";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -105,7 +106,7 @@ export function SearchPage() {
 
   return (
     <section className="section">
-      <h2 className="section-title">Qidiruv</h2>
+      <PageHead title="Qidiruv" back="/" />
       <SearchBar value={query} onChange={setQuery} placeholder="Model, buyurtma raqami, mijoz, karta…" />
       {loading ? (
         <LoadingState />

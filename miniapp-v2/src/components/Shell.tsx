@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 
 import { clearDevUser, devAuth } from "../env";
@@ -6,54 +5,30 @@ import { TelegramBackButton } from "./BackButton";
 import { TabBar } from "./TabBar";
 import { Button } from "./ui";
 
+/** Light prototype shell: no global top bar — every page draws its own PageHead/title. */
 export function Shell() {
   const dev = import.meta.env.VITE_DODA_DEV === "1" && devAuth();
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => {
-    if (!dev) return;
-    let stop = () => {};
-    void import("../dev/runtime").then((mod) => {
-      if (!mod.devActive()) return;
-      setDark(mod.devScheme() === "dark");
-      stop = mod.onDevScheme((scheme) => setDark(scheme === "dark"));
-    });
-    return () => stop();
-  }, [dev]);
 
   return (
     <div className="shell">
-      <header className="topbar">
+      {dev ? (
+        <div className="dev-banner">
+          <TelegramBackButton />
+          <span>Mahalliy sinov. Ishlab chiqarishda o‘chiq.</span>
+          <Button
+            variant="plain"
+            size="s"
+            onClick={() => {
+              clearDevUser();
+              window.location.reload();
+            }}
+          >
+            Almashtirish
+          </Button>
+        </div>
+      ) : (
         <TelegramBackButton />
-        <div className="brand-mark" aria-hidden="true">
-          D
-        </div>
-        <div className="topbar-title">
-          <h1>DODA TECH</h1>
-        </div>
-        {dev ? (
-          <div className="topbar-actions">
-            <Button
-              variant="plain"
-              size="s"
-              onClick={() => void import("../dev/runtime").then((mod) => mod.toggleDevScheme())}
-            >
-              {dark ? "Kunduzgi" : "Tungi"}
-            </Button>
-            <Button
-              variant="plain"
-              size="s"
-              onClick={() => {
-                clearDevUser();
-                window.location.reload();
-              }}
-            >
-              Almashtirish
-            </Button>
-          </div>
-        ) : null}
-      </header>
-      {dev ? <p className="dev-banner">Mahalliy sinov. Ishlab chiqarishda o‘chiq.</p> : null}
+      )}
       <main className="shell-main">
         <Outlet />
       </main>

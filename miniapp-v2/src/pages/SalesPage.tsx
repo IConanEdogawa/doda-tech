@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
 import { ActionSheet } from "../components/ActionSheet";
+import { MonthPill, PageHead } from "../components/PageHead";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { SearchBar } from "../components/SearchBar";
@@ -18,6 +19,13 @@ import "../sales.css";
 
 type SalesTab = "customers" | "export" | "returns" | "shop";
 
+const SALES_TITLE: Record<SalesTab, string> = {
+  customers: "Sotuvlar",
+  export: "Eksport hisobi",
+  returns: "Qaytarish",
+  shop: "Do‘kon",
+};
+
 export function SalesPage() {
   const session = useSession();
   const navigate = useNavigate();
@@ -30,10 +38,10 @@ export function SalesPage() {
     if (owner || session.rights.includes("shop_read") || session.rights.includes("shop_manage")) items.push({ id: "shop", label: "Do‘kon" });
     return items;
   }, [session]);
-  const [active, setActive] = useState<SalesTab>(() => {
-    if (featureId && tabs.some((tab) => tab.id === featureId)) return featureId as SalesTab;
-    return tabs[0]?.id ?? "customers";
-  });
+  const fromUrl = featureId && tabs.some((tab) => tab.id === featureId) ? (featureId as SalesTab) : null;
+  const [chosen, setActive] = useState<SalesTab>(() => fromUrl ?? tabs[0]?.id ?? "customers");
+  // The URL decides the sub-tab, so menu links (/savdo/export, /savdo/shop…) open the right one.
+  const active: SalesTab = fromUrl ?? (tabs.some((tab) => tab.id === chosen) ? chosen : tabs[0]?.id ?? "customers");
   const [data, setData] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -63,8 +71,15 @@ export function SalesPage() {
 
   return (
     <section className="section">
-      <h2 className="section-title">Savdo</h2>
-      <SegmentedTabs tabs={tabs} active={active} onSelect={(id) => setActive(id as SalesTab)} />
+      <PageHead title={SALES_TITLE[active]} back right={<MonthPill />} />
+      <SegmentedTabs
+        tabs={tabs}
+        active={active}
+        onSelect={(id) => {
+          setActive(id as SalesTab);
+          navigate("/savdo/" + id, { replace: true });
+        }}
+      />
       {error ? <ErrorState message={error} onRetry={() => setReload((value) => value + 1)} /> : data === null ? <LoadingState /> : (
         active === "customers" ? <CustomersView data={data} navigate={navigate} canManage={owner || session.rights.includes("sales_manage")} /> :
         active === "export" ? <ExportView data={data} canManage={owner || session.rights.includes("sales_manage")} /> :

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api";
+import { PageHead } from "../components/PageHead";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { ErrorState, LoadingState } from "../components/States";
 import { messageOf, usd, won } from "../format";
@@ -59,7 +60,7 @@ export function ReportPage() {
   const allZero = !owner && cards.length > 0 && cards.every((card) => card.zero);
   return (
     <section className="section">
-      <h2 className="section-title">Hisobot</h2>
+      <PageHead title="Moliyaviy hisobot" back />
       <SegmentedTabs
         tabs={[{ id: "month", label: "Shu oy" }, { id: "prev", label: "O‘tgan oy" }]}
         active={period}

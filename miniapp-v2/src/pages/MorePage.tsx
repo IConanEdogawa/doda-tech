@@ -1,3 +1,4 @@
+import { PageHead } from "../components/PageHead";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -105,7 +106,7 @@ export function AnalyticsPage() {
   };
   return (
     <section className="section">
-      <h2 className="section-title">Analitika</h2>
+      <PageHead title="Analitika" back="/koproq" />
       <p className="note">Eski Excel va yangi xarid/sotuv narxlari. Tarixiy Excel ombor yoki qarzga qo‘shilmagan.</p>
       <form className="more-form" onSubmit={(event) => void search(event)}>
         <SearchBar value={query} onChange={setQuery} placeholder="Model yoki model kodi" />
@@ -224,7 +225,7 @@ function StaffPage() {
   const [tab, setTab] = useState<"staff" | "analytics" | "shop">("staff");
   return (
     <section className="section">
-      <h2 className="section-title">Xodimlar va ruxsatlar</h2>
+      <PageHead title="Xodimlar va ruxsatlar" back="/koproq" />
       <div className="segmented">
         {([
           ["staff", "Xodimlar"],
@@ -597,7 +598,7 @@ function ExcelPage() {
   const url = typeof data?.url === "string" ? data.url : "";
   return (
     <section className="section">
-      <h2 className="section-title">Excel</h2>
+      <PageHead title="Excel" back="/koproq" />
       {url ? <a className="card more-link" href={url} target="_blank" rel="noreferrer">Excel havolasini ochish</a> : <EmptyState />}
       <Button variant="tinted" onClick={open}>Havolani sozlash</Button>
       <ActionSheet open={action} title="Excel havolasi" fields={[{ name: "url", label: "Havola", value: url }]} busy={busy} error={actionError} onClose={() => setAction(false)} onSubmit={(values) => void submit(values)} />
@@ -611,7 +612,7 @@ function ProfilePage() {
   const role = ROLE_LABEL[session.role as Role] ?? "Ruxsat yo‘q";
   return (
     <section className="section">
-      <h2 className="section-title">Profil</h2>
+      <PageHead title="Profil" back="/koproq" />
       <div className="card more-profile">
         <strong>{session.name ?? role}</strong>
         <span className="row-sub">{role}</span>

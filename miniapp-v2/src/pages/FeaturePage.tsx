@@ -1,3 +1,4 @@
+import { PageHead } from "../components/PageHead";
 import { Link, useParams } from "react-router-dom";
 
 import { canSee } from "../access";
@@ -11,12 +12,17 @@ export function FeaturePage({ tab }: { tab: TabId }) {
   const feature = findFeature(tab, featureId);
 
   if (!feature || !canSee(session, feature.audience)) {
-    return <EmptyState title="Bu bo‘limga ruxsat yo‘q." />;
+    return (
+      <section className="section">
+        <PageHead title="Bo‘lim" back={tabById(tab).path} />
+        <EmptyState title="Bu bo‘limga ruxsat yo‘q." />
+      </section>
+    );
   }
 
   return (
     <section className="section">
-      <h2 className="section-title">{feature.title}</h2>
+      <PageHead title={feature.title} back={tabById(tab).path} />
       <EmptyState title="Bu bo‘lim tez orada tayyor bo‘ladi." />
       <p className="section-foot">
         <Link to={tabById(tab).path} className="text-link">
