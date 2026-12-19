@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { ErrorState, LoadingState } from "../components/States";
-import { messageOf, won } from "../format";
+import { messageOf, usd, won } from "../format";
 import { useSession } from "../session";
 
 export function ReportPage() {
@@ -49,7 +49,7 @@ export function ReportPage() {
           {owner || session.rights.includes("expenses") ? <ReportCard title="Xarajatlar" value={won(expenseTotal(data.expenses))} /> : null}
           {owner || session.role === "operations" ? <ReportCard title="Xaridlar" value={homePurchases(data.home)} /> : null}
           {owner || session.role === "operations" ? <ReportCard title="Kompaniya qoldig‘i" value={won(companyDebt(data.companies))} /> : null}
-          {owner || session.rights.includes("sales_read") ? <ReportCard title="Mijozlar qarzi" value={won(customerDebt(data.customers))} /> : null}
+          {owner || session.rights.includes("sales_read") ? <ReportCard title="Mijozlar qarzi" value={usd(customerDebt(data.customers))} /> : null}
         </>
       )}
     </section>

@@ -63,7 +63,8 @@ export type OrderItem = {
   store: string;
   company_name?: string;
   company?: string;
-  version: number;
+  /** Hash string from the server (product version). */
+  version: string;
 };
 
 export type HistoryItem = {
@@ -82,7 +83,8 @@ export type HistoryItem = {
 
 export type OrderFinance = {
   id: number;
-  version: number;
+  /** Hash string from the server; differs from OrderItem.version. */
+  version: string;
   charge: number;
   refunded: number;
   remaining_refund: number;

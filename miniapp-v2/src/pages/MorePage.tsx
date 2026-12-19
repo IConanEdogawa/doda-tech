@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { api, newRequestId } from "../api";
+import { action as runAction, api, newRequestId } from "../api";
 import { ROLE_LABEL, type Role } from "../access";
 import { ActionSheet } from "../components/ActionSheet";
 import { SearchBar } from "../components/SearchBar";
@@ -106,11 +106,7 @@ function StaffPage() {
     try {
       const path = tab === "staff" ? "operations_staff" : tab === "analytics" ? "analytics_staff" : "operations_staff";
       if (tab === "shop") {
-        await api("action", {
-          cmd: "shop_manager",
-          args: [Number(values.uid), values.name, values.enabled === "true" ? 1 : 0],
-          requestId,
-        });
+        await runAction("shop_manager", [values.uid, values.name, values.enabled === "true" ? "1" : "0"], requestId);
       } else {
         await api(path, {
           op: "save",
@@ -190,7 +186,7 @@ function ExcelPage() {
     setBusy(true);
     setActionError(null);
     try {
-      await api("action", { cmd: "set_excel_url", args: [values.url], requestId });
+      await runAction("set_excel_url", [values.url], requestId);
       setAction(false);
       window.location.reload();
     } catch (saveError: unknown) {

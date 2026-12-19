@@ -2,12 +2,19 @@ export function won(value: number): string {
   return `₩${Number(value).toLocaleString("en-US")}`;
 }
 
+/** Shows the date/time exactly as written (no timezone conversion). Date-only values stay date-only. */
 export function formatDate(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value.slice(0, 16).replace("T", " ");
-  const pad = (number: number) => String(number).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const text = value.trim();
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(text);
+  if (!match) return text.slice(0, 16).replace("T", " ");
+  return match[2] ? `${match[1]} ${match[2]}:${match[3]}` : match[1];
+}
+
+/** customers[].balance is in USD cents: 192000 -> "$1,920.00" (same as usd() in miniapp/app.js). */
+export function usd(cents: unknown): string {
+  const value = typeof cents === "number" && Number.isFinite(cents) ? cents : 0;
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value / 100);
 }
 
 export function safeWon(value: unknown): string | undefined {

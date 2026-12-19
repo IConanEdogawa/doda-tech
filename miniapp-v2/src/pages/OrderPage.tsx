@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
-import { api, newRequestId } from "../api";
+import { action as runAction, api, newRequestId } from "../api";
 import { ActionSheet } from "../components/ActionSheet";
 import { Button } from "../components/ui";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
@@ -61,7 +61,7 @@ export function OrderPage() {
   if (!order) return <EmptyState title="Buyurtma topilmadi." />;
 
   const params = paramsOf(order);
-  const hasFinance = typeof order.order_id === "number" && typeof order.version === "number";
+  const hasFinance = typeof order.order_id === "number" && Boolean(order.version) && Boolean(finance?.version);
   const can = (right: string) =>
     session.role === "admin" || session.role === "business" || session.rights.includes(right);
 
@@ -80,20 +80,20 @@ export function OrderPage() {
       args = [order.id, order.version, values.model, values.cpu, values.gpu, values.ram, values.ssd, values.display, values.os, values.color];
     } else if (action === "edit" && hasFinance) {
       cmd = "finance_edit_order";
-      args = [order.order_id, order.version, Number(values.total), Number(values.qty), values.reason];
+      args = [order.order_id, finance?.version, Number(values.total), Number(values.qty), values.reason];
     } else if (action === "cancel" && hasFinance) {
       cmd = "finance_cancel_order";
-      args = [order.order_id, order.version, values.reason];
+      args = [order.order_id, finance?.version, values.reason];
     } else if (action === "refund" && hasFinance) {
       cmd = "finance_refund_order";
-      args = [order.order_id, order.version, Number(values.amount), values.date, values.note];
+      args = [order.order_id, finance?.version, Number(values.amount), values.date, values.note];
     } else {
       return;
     }
     setBusy(true);
     setActionError(null);
     try {
-      await api("action", { cmd, args, requestId });
+      await runAction(cmd, args, requestId);
       setAction(null);
       setReload((value) => value + 1);
       showOrderToast("✓ Saqlandi");

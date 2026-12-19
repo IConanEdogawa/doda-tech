@@ -7,7 +7,7 @@ import { EmptyState } from "../components/States";
 import { SummaryCards } from "../components/SummaryCards";
 import { useSession } from "../session";
 import { api } from "../api";
-import { won } from "../format";
+import { usd } from "../format";
 import "../home.css";
 
 const ACTIONS = [
@@ -44,7 +44,7 @@ export function HomePage() {
       const notices: { title: string; to: string }[] = [];
       if (Array.isArray(customers)) {
         const top = (customers as Record<string, unknown>[]).filter((customer) => typeof customer.balance === "number" && (customer.balance as number) > 0).sort((a, b) => (b.balance as number) - (a.balance as number))[0];
-        if (top) notices.push({ title: `${typeof top.name === "string" ? top.name : "Mijoz"} · ${won(top.balance as number)} qarz`, to: "/savdo/customers" });
+        if (top) notices.push({ title: `${typeof top.name === "string" ? top.name : "Mijoz"} · ${usd(top.balance as number)} qarz`, to: "/savdo/customers" });
       }
       if (Array.isArray(banks)) {
         for (const bank of banks as Record<string, unknown>[]) {

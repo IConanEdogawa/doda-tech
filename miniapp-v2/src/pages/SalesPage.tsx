@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { api, newRequestId } from "../api";
+import { action as runAction, api, newRequestId } from "../api";
 import { ActionSheet } from "../components/ActionSheet";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { SearchBar } from "../components/SearchBar";
 import { Button } from "../components/ui";
-import { formatDate, messageOf, won } from "../format";
+import { formatDate, messageOf, usd } from "../format";
 import { matchesQuery } from "../goods/api-types";
 import { useSession } from "../session";
 import "../sales.css";
@@ -88,11 +88,7 @@ function CustomersView({ data, navigate, sessionRight }: { data: unknown; naviga
     setBusy(true);
     setError(null);
     try {
-      await api("action", {
-        cmd: "customer_v2_create",
-        args: [values.name, values.date, values.payload, Number(values.rate)],
-        requestId,
-      });
+      await runAction("customer_v2_create", [values.name, values.date, values.payload, values.rate], requestId);
       setAction(false);
       showSalesToast("✓ Saqlandi");
       window.location.reload();
@@ -104,7 +100,7 @@ function CustomersView({ data, navigate, sessionRight }: { data: unknown; naviga
   };
   return (
     <>
-      <div className="card sales-summary"><span>Mijozlarning umumiy qarzi</span><strong>{won(totalDebt)}</strong></div>
+      <div className="card sales-summary"><span>Mijozlarning umumiy qarzi</span><strong>{usd(totalDebt)}</strong></div>
       <SearchBar value={query} onChange={setQuery} placeholder="Mijoz ismini izlang…" />
       {canManage ? <Button onClick={open}>+ Yangi mijoz / sotuv</Button> : null}
       <ul className="list sales-list">
@@ -118,7 +114,7 @@ function CustomersView({ data, navigate, sessionRight }: { data: unknown; naviga
                 <button type="button" className="row-card" onClick={() => navigate(`/savdo/mijoz/${encodeURIComponent(name)}`)}>
                   <span className="row-body">
                     <span className="row-title">{name}</span>
-                    <span className="row-sub">{balance > 0 ? `Qarz ${usd(balance)}` : balance < 0 ? `Oldindan to‘lov ${usd(Math.abs(balance))}` : "Hisob-kitob yopiq"}</span>
+                    <span className="row-sub">{balance > 0 ? `Qarz ${usd(balance)}` : balance < 0 ? `Oldindan to‘lov ${usd(-balance)}` : "Hisob-kitob yopiq"}</span>
                   </span>
                   <svg className="row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
                 </button>
@@ -174,7 +170,7 @@ function ReturnsView({ data }: { data: unknown }) {
     setBusy(true);
     setError(null);
     try {
-      await api("action", { cmd: "sale_return_safe", args: [action.id, Number(values.qty), values.date, values.reason], requestId });
+      await runAction("sale_return_safe", [action.sale, values.qty, values.date, values.reason], requestId);
       setAction(null);
       showSalesToast("✓ Saqlandi");
       window.location.reload();
@@ -191,8 +187,12 @@ function ReturnsView({ data }: { data: unknown }) {
           {returns.map((item, index) => (
             <li key={String(item.id ?? index)} className="card sales-card">
               <strong>{typeof item.model === "string" ? item.model : "Sotuv"}</strong>
-              <span className="row-sub">{formatDate(item.dt)}</span>
-              <Button variant="tinted" onClick={() => open(item)}>Omborga qaytarish</Button>
+              <span className="row-sub">{typeof item.customer === "string" ? item.customer + " · " : ""}#{String(item.batch ?? "")} · {numberValue(item.qty)} dona · {usd(numberValue(item.price))}</span>
+              {item.safe === true && numberValue(item.max_return) > 0 ? (
+                <Button variant="tinted" onClick={() => open(item)}>Omborga qaytarish</Button>
+              ) : (
+                <span className="row-sub">Murakkab hisob — qaytarish yopiq.</span>
+              )}
             </li>
           ))}
         </ul>
@@ -203,7 +203,7 @@ function ReturnsView({ data }: { data: unknown }) {
         submitLabel="Qaytarish"
         hint="Bu amalni qaytarib bo‘lmaydi."
         fields={[
-          { name: "qty", label: "Soni", type: "number", value: 1 },
+          { name: "qty", label: `Soni (maks. ${numberValue(action?.max_return)})`, type: "number", value: numberValue(action?.max_return) || 1 },
           { name: "date", label: "Sana", placeholder: "YYYY-MM-DD" },
           { name: "reason", label: "Sabab" },
         ]}
@@ -233,9 +233,6 @@ function numberValue(value: unknown): number {
 function positiveNumber(value: unknown): number {
   const number = numberValue(value);
   return number > 0 ? number : 0;
-}
-function usd(value: number): string {
-  return `$${value.toLocaleString("en-US")}`;
 }
 function showSalesToast(text: string): void {
   const toast = document.createElement("div");

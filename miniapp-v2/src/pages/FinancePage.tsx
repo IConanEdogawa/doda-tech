@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 
-import { api, newRequestId } from "../api";
+import { action as runAction, api, newRequestId } from "../api";
 import { ActionSheet } from "../components/ActionSheet";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { Button } from "../components/ui";
-import { formatDate, messageOf, won } from "../format";
+import { formatDate, messageOf, usd, won } from "../format";
 import { companyName } from "../goods/api-types";
 import { useSession } from "../session";
 import "../finance.css";
@@ -110,7 +110,7 @@ function BanksView({ data, sessionRight }: { data: ViewData; sessionRight: Retur
       const args = action.cmd === "pay" || action.cmd === "deposit"
         ? [bankId, Number(values.amount), values.date]
         : [bankId, values.name, Number(values.limit), Number(values.opening)];
-      await api("action", { cmd: action.cmd, args, requestId });
+      await runAction(action.cmd, args, requestId);
       setAction(null);
       showFinanceToast("✓ Saqlandi");
       window.location.reload();
@@ -126,7 +126,7 @@ function BanksView({ data, sessionRight }: { data: ViewData; sessionRight: Retur
       <div className="finance-summary">
         <div className="card finance-summary-card">
           <span>Mijozlar qarzi</span>
-          <strong>{won(customers.reduce((sum, item) => sum + positiveNumber(item.balance), 0))}</strong>
+          <strong>{usd(customers.reduce((sum, item) => sum + positiveNumber(item.balance), 0))}</strong>
         </div>
         <div className="card finance-summary-card">
           <span>Kartalar bo‘sh limiti</span>
@@ -207,11 +207,7 @@ function ExpensesView({ data, sessionRight }: { data: ViewData; sessionRight: Re
     setBusy(true);
     setError(null);
     try {
-      await api("action", {
-        cmd: "expense",
-        args: [values.company, values.payer, values.note, Number(values.amount), values.source, values.date],
-        requestId,
-      });
+      await runAction("expense", [values.company, values.payer, values.note, values.amount, values.source, values.date], requestId);
       setAction(false);
       showFinanceToast("✓ Saqlandi");
       window.location.reload();
@@ -276,7 +272,7 @@ function CompaniesView({ data, sessionRight }: { data: ViewData; sessionRight: R
     setBusy(true);
     setError(null);
     try {
-      await api("action", { cmd: "companypay", args: [values.company, Number(values.amount), values.date, values.note], requestId });
+      await runAction("companypay", [values.company, values.amount, values.date], requestId);
       setAction(false);
       showFinanceToast("✓ Saqlandi");
       window.location.reload();
@@ -306,7 +302,6 @@ function CompaniesView({ data, sessionRight }: { data: ViewData; sessionRight: R
           { name: "company", label: "Kompaniya" },
           { name: "amount", label: "Summa KRW", type: "number" },
           { name: "date", label: "Sana", placeholder: "YYYY-MM-DD" },
-          { name: "note", label: "Izoh" },
         ]}
         busy={busy}
         error={error}
