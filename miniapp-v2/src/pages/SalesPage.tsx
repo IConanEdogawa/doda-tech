@@ -35,7 +35,7 @@ export function SalesPage() {
     const items: { id: SalesTab; label: string }[] = [];
     if (owner || session.rights.includes("sales_read") || session.rights.includes("sales_manage")) items.push({ id: "customers", label: "Mijozlar" });
     if (owner || session.rights.includes("sales_read")) items.push({ id: "export", label: "Eksport" }, { id: "returns", label: "Qaytarish" });
-    if (owner || session.rights.includes("shop_read") || session.rights.includes("shop_manage")) items.push({ id: "shop", label: "Do‘kon" });
+    if (owner || session.role === "manager" || session.rights.includes("shop_read") || session.rights.includes("shop_manage")) items.push({ id: "shop", label: "Do‘kon" });
     return items;
   }, [session]);
   const fromUrl = featureId && tabs.some((tab) => tab.id === featureId) ? (featureId as SalesTab) : null;

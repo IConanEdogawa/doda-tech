@@ -1020,6 +1020,14 @@ class Handler(BaseHTTPRequestHandler):
         result["can_manage"] = "shop_manage" in profile["rights"]
         if not result["can_manage"]:
             result["available"] = []
+            # Read-only shop access: no cost, profit or cost settlements leave the server.
+            for item in result.get("stock") or []:
+                item.pop("cost", None)
+            for sale in result.get("sales") or []:
+                sale.pop("cost", None)
+                sale.pop("profit", None)
+            result.pop("profit", None)
+            result.pop("company_debts", None)
         return result
 
     def _operations_profit_view(self, connection, user, payload):

@@ -197,6 +197,11 @@ def bot_route(bot, u, m, t):
         r = get(c, u) if u != bot.admin else None
         mng = manager(c, u) if u != bot.admin else None
         ops = operations.get(c, u) if u != bot.admin else None
+    # Explicitly disabled in the new staff tables: never fall back to the older bot's `staff` rights.
+    if (mng is not None and not mng["enabled"]) or (ops is not None and not ops["enabled"]):
+        bot.sessions.pop(u, None)
+        bot.send(u, str(u) if t == "/myid" else "Ruxsat yopilgan.")
+        return True
     if mng is not None:
         bot.sessions.pop(u, None)
         bot.send(

@@ -2356,3 +2356,6 @@ select.input {
   background: var(--danger-soft);
   color: var(--danger);
 }
+
+.more-preset { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--surface-2); background: var(--surface-2); color: var(--text, inherit); cursor: pointer; }
+.more-preset.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }

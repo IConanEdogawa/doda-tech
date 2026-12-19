@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { ROLE_LABEL } from "../access";
+import { canSeeReport } from "./MorePage";
 import { api } from "../api";
 import { Glyph, type GlyphName } from "../components/Glyph";
 import { PageHead } from "../components/PageHead";
@@ -57,7 +58,7 @@ export function MenuHome() {
     {
       title: "Hisobotlar",
       items: [
-        { key: "report", title: "Moliyaviy hisobot", sub: "Davr natijalari", icon: "FileChartColumn", to: "/koproq/hisobot", show: true },
+        { key: "report", title: "Moliyaviy hisobot", sub: "Davr natijalari", icon: "FileChartColumn", to: "/koproq/hisobot", show: canSeeReport(session) },
         { key: "expenses", title: "Xarajatlar", sub: "Xarajatlar va xodimlar hisobi", icon: "ReceiptText", tone: "cream", to: "/moliya/expenses", show: owner || rights.some((r) => r.startsWith("expense")) },
         { key: "profit", title: "Foyda / zarar", sub: "Davr bo‘yicha natija", icon: "CircleDollarSign", tone: "sea", to: "/moliya/profit", show: owner || rights.includes("profit_read") },
         { key: "analytics", title: "Analitika", sub: "Model qidiruvi va narxlar", icon: "ChartPie", tone: "lilac", to: "/koproq/analytics", show: owner || session.role === "analytics" || rights.includes("analytics") },

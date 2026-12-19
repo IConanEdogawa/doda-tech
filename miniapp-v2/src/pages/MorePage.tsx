@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
-import { ROLE_LABEL, type Role } from "../access";
+import { ROLE_LABEL, type Role, type Session } from "../access";
 import { ActionSheet } from "../components/ActionSheet";
 import { SearchBar } from "../components/SearchBar";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
@@ -26,6 +26,7 @@ export function MorePage() {
   const navigate = useNavigate();
   const { featureId } = useParams();
   const admin = session.role === "admin";
+  const owner = admin || session.role === "business";
   if (featureId === "analytics") return <AnalyticsPage />;
   if (featureId === "staff" && admin) return <StaffPage />;
   if (featureId === "excel" && admin) return <ExcelPage />;
@@ -33,10 +34,10 @@ export function MorePage() {
   if (featureId === "hisobot") return <ReportPage />;
 
   const items = [
-    { id: "analytics", title: "Analitika", show: true },
+    { id: "analytics", title: "Analitika", show: owner || session.role === "analytics" || session.rights.includes("analytics") },
     { id: "staff", title: "Xodimlar va ruxsatlar", show: admin },
     { id: "excel", title: "Excel", show: admin },
-    { id: "hisobot", title: "Hisobot", show: true },
+    { id: "hisobot", title: "Hisobot", show: canSeeReport(session) },
     { id: "profile", title: "Profil", show: true },
   ].filter((item) => item.show);
   return (
@@ -54,6 +55,13 @@ export function MorePage() {
       </ul>
     </section>
   );
+}
+
+/** Moliyaviy hisobot has at least one card with real data for this session (see ReportPage). */
+export function canSeeReport(session: Session): boolean {
+  if (session.role === "admin" || session.role === "business") return true;
+  if (session.role !== "operations") return false;
+  return ["profit_read", "expenses", "sales_read"].some((right) => session.rights.includes(right));
 }
 
 /* ---------------- Analitika ---------------- */
@@ -208,6 +216,57 @@ const RIGHT_GROUPS: { title: string; items: [string, string][] }[] = [
 const RIGHT_LABEL: Record<string, string> = Object.fromEntries(RIGHT_GROUPS.flatMap((group) => group.items));
 /** Rights that apply to all companies (backend requires every company selected). */
 const GLOBAL_RIGHTS = ["business_all", "sales_read", "sales_manage", "shop_read", "shop_manage"];
+const ALL_RIGHTS = RIGHT_GROUPS.flatMap((group) => group.items.map(([key]) => key));
+/** Base right that the backend adds automatically when a higher right is granted (operations.grant). */
+const REQUIRES: Record<string, string[]> = {
+  pick: ["pickup"],
+  expense_add: ["expenses"],
+  expense_edit: ["expenses"],
+  expense_reimburse: ["expenses"],
+  prices: ["orders"],
+  product_edit: ["orders"],
+  order_finance: ["orders", "prices"],
+  bank_edit: ["banks"],
+  bank_pay: ["banks"],
+  sales_manage: ["sales_read"],
+  shop_manage: ["shop_read"],
+  business_all: ["analytics"],
+};
+
+/** Turn a right on (with its base rights) or off (with every right that depends on it). */
+function withRight(current: string[], key: string, value: boolean): string[] {
+  const next = new Set(current);
+  if (value) {
+    next.add(key);
+    for (const base of REQUIRES[key] ?? []) next.add(base);
+    // Full business access means every right; show them all switched on.
+    if (key === "business_all") for (const right of ALL_RIGHTS) next.add(right);
+    return ALL_RIGHTS.filter((right) => next.has(right));
+  }
+  next.delete(key);
+  // Any single right switched off means the access is no longer the full business set.
+  if (key !== "business_all") next.delete("business_all");
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [higher, bases] of Object.entries(REQUIRES)) {
+      if (next.has(higher) && bases.some((base) => !next.has(base))) {
+        next.delete(higher);
+        changed = true;
+      }
+    }
+  }
+  return ALL_RIGHTS.filter((right) => next.has(right));
+}
+
+type Preset = { id: string; label: string; rights: string[]; allCompanies: boolean };
+const PRESETS: Preset[] = [
+  { id: "zero", label: "Zero Trust", rights: [], allCompanies: false },
+  { id: "stock", label: "Omborchi", rights: ["pickup", "pick", "stock"], allCompanies: false },
+  { id: "sales", label: "Sotuvchi", rights: ["sales_read", "sales_manage", "shop_read", "shop_manage"], allCompanies: true },
+  { id: "business", label: "Boshqaruvchi", rights: ALL_RIGHTS, allCompanies: true },
+];
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((item) => b.includes(item));
 
 type Staff = { uid: string; name: string; enabled: boolean; companies: number[]; rights: string[] };
 type Company = { id: number; name: string };
@@ -322,16 +381,24 @@ function StaffEditor({ staff, companies, onDone }: { staff: Staff | null; compan
   const [name, setName] = useState(staff?.name ?? "");
   const [enabled, setEnabled] = useState(staff ? staff.enabled : true);
   const [selected, setSelected] = useState<number[]>(staff?.companies ?? []);
-  const [rights, setRights] = useState<string[]>(staff?.rights ?? []);
+  const [rights, setRights] = useState<string[]>(() => {
+    const saved = staff?.rights ?? [];
+    return saved.includes("business_all") ? [...ALL_RIGHTS] : saved;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const allIds = companies.map((company) => company.id);
 
   const toggleRight = (key: string, value: boolean) => {
-    const next = value ? [...rights, key] : rights.filter((right) => right !== key);
+    const next = withRight(rights, key, value);
     setRights(next);
-    if (value && (key === "business_all" || GLOBAL_RIGHTS.includes(key))) setSelected(allIds);
+    if (value && GLOBAL_RIGHTS.includes(key)) setSelected(allIds);
   };
+  const applyPreset = (preset: Preset) => {
+    setRights(ALL_RIGHTS.filter((right) => preset.rights.includes(right)));
+    if (preset.allCompanies) setSelected(allIds);
+  };
+  const activePreset = PRESETS.find((preset) => sameSet(preset.rights, rights));
   const save = async () => {
     if (!code.trim() || !name.trim()) { setError("Kod va ismni kiriting."); return; }
     setBusy(true);
@@ -366,6 +433,26 @@ function StaffEditor({ staff, companies, onDone }: { staff: Staff | null; compan
         {companies.map((company) => (
           <Switch key={company.id} label={company.name} checked={selected.includes(company.id)} onChange={(value) => setSelected(value ? [...selected, company.id] : selected.filter((id) => id !== company.id))} />
         ))}
+      </div>
+      <div className="more-group">
+        <div className="more-card-head">
+          <span className="more-group-title">Tayyor to‘plamlar</span>
+          <span className="row-sub">{activePreset ? activePreset.label : "Maxsus"}</span>
+        </div>
+        <div className="more-chips" role="group" aria-label="Tayyor to‘plamlar">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={activePreset?.id === preset.id ? "more-preset is-active" : "more-preset"}
+              aria-pressed={activePreset?.id === preset.id}
+              onClick={() => applyPreset(preset)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <span className="row-sub">To‘plamni tanlang, so‘ng istalgan ruxsatni alohida yoqing yoki o‘chiring.</span>
       </div>
       {RIGHT_GROUPS.map((group) => (
         <div key={group.title} className="more-group">

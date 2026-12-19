@@ -76,7 +76,8 @@ export function ReportPage() {
     const value = expenseTotal(data.expenses);
     cards.push({ title: "Xarajatlar", value: won(value), zero: value === 0 });
   }
-  if (owner || session.role === "operations") {
+  // Purchases and company balance come from owner-only views; operations never receives them.
+  if (owner) {
     const home = data.home && typeof data.home === "object" ? (data.home as Record<string, unknown>) : {};
     const value = numberValue(home.purchases ?? home.period_purchases);
     cards.push({ title: "Xaridlar", value: homePurchases(data.home), zero: value === 0 });
