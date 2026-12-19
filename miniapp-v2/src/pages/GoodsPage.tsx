@@ -3,7 +3,8 @@ import { Navigate, useNavigate, useParams, type NavigateFunction } from "react-r
 
 import { action as runAction, api, newRequestId } from "../api";
 import { featuresFor, type Feature } from "../catalog";
-import { Glyph, type GlyphName } from "../components/Glyph";
+import { CartSheet } from "../components/CartSheet";
+import { DeviceIconBadge, Glyph, type GlyphName } from "../components/Glyph";
 import { GoodsCard } from "../components/GoodsCard";
 import { MonthPill, PageHead } from "../components/PageHead";
 import { SearchBar } from "../components/SearchBar";
@@ -112,6 +113,8 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [company, setCompany] = useState<string>(() => readStored(COMPANY_STORAGE_KEY) ?? ALL_COMPANIES);
   const [data, setData] = useState<unknown[] | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const canSell = owner || session.rights.includes("sales_manage");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -192,6 +195,14 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
         right={<MonthPill />}
       />
       <GoodsSummary section={section} items={filtered} loaded={data !== null} prices={prices} companiesLink={owner && section === "orders"} navigate={navigate} />
+      {section === "stock" && canSell && data && data.length > 0 ? (
+        <div className="ombor-sell-bar">
+          <Button onClick={() => setCartOpen(true)}>
+            <Glyph name="ShoppingCart" size={18} />
+            Sotish (savatcha)
+          </Button>
+        </div>
+      ) : null}
       {sectionTabs.length > 1 ? <SegmentedTabs tabs={sectionTabs} active={section} onSelect={selectTab} /> : null}
       <div className="goods-tools">
         <SearchBar value={query} onChange={setQuery} placeholder="Model, buyurtma raqami, kompaniya…" />
@@ -240,6 +251,18 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
           ) : null}
         </>
       )}
+      {section === "stock" && canSell ? (
+        <CartSheet
+          open={cartOpen}
+          stock={(data ?? []) as StockItem[]}
+          showCost={prices}
+          onClose={() => setCartOpen(false)}
+          onSuccess={() => {
+            showToast("✓ Sotuv ochildi");
+            setReload((value) => value + 1);
+          }}
+        />
+      ) : null}
     </section>
   );
 }
@@ -275,6 +298,7 @@ function SectionCard({
     const order = item as OrderItem;
     return (
       <GoodsCard
+        icon={<DeviceIconBadge type={order.device_type} />}
         title={order.model}
         subtitle={`${companyName(order)} · ${formatDate(order.dt)} · #${order.number} · ${order.qty} dona`}
         amount={prices ? safeWon(order.cost) : undefined}
@@ -431,11 +455,20 @@ function StockGroup({ model, items, prices }: { model: string; items: StockItem[
   const [open, setOpen] = useState(false);
   const total = items.reduce((sum, item) => sum + item.available, 0);
   const totalCost = items.reduce((sum, item) => {
-    return typeof item.cost === "number" && Number.isFinite(item.cost) ? sum + item.cost * item.available : sum;
+    if (typeof item.unit_cost === "number" && Number.isFinite(item.unit_cost) && item.unit_cost > 0) {
+      return sum + item.unit_cost * item.available;
+    }
+    if (typeof item.cost === "number" && Number.isFinite(item.cost)) {
+      const div = item.qty && item.qty > 0 ? item.qty : Math.max(1, item.available);
+      return sum + Math.round((item.cost / div) * item.available);
+    }
+    return sum;
   }, 0);
   const canShowCost = prices && items.some((item) => typeof item.cost === "number" && Number.isFinite(item.cost));
+  const dtype = items.find((item) => item.device_type && item.device_type !== "other")?.device_type ?? items[0]?.device_type;
   return (
     <GoodsCard
+      icon={<DeviceIconBadge type={dtype} />}
       title={model}
       subtitle={`${total} dona`}
       amount={canShowCost ? safeWon(totalCost) : undefined}

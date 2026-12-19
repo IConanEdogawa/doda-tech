@@ -143,7 +143,11 @@ def batch_view(c, b):
     if ready:
         lines_active = [l for l in lines if l["active_qty"] > 0]
         revenue = allocate(krw, [l["total"] for l in lines_active])
-        freight = allocate(b["cargo_krw"], [l["estimated_freight_milli_cents"] for l in lines_active])
+        freight = (
+            allocate(b["cargo_krw"], [l["estimated_freight_milli_cents"] for l in lines_active])
+            if b["cargo_krw"]
+            else [0] * len(lines_active)
+        )
         other = allocate(b["other_krw"], [l["total"] for l in lines_active])
         groups = {}
         for i, l in enumerate(lines_active):
@@ -245,6 +249,9 @@ def view(c):
     names = {r["id"]: r["name"] for r in core.rows(c, "SELECT * FROM companies")}
     for r in stock:
         r["company_name"] = names[r["company"]]
+        specs = " ".join(str(r.get(k) or "") for k in ("cpu", "gpu", "ram", "ssd", "display", "os", "color"))
+        r["device_type"] = core.infer_device_type(r.get("model"), specs, r.get("device_type"))
+        r["unit_cost"] = round(r["cost"] / r["qty"]) if r.get("qty") else 0
     customers = [
         {"id": r["id"], "name": r["name"], "balance": core.customer_balance(c, r["id"])}
         for r in core.rows(c, "SELECT * FROM customers ORDER BY name")
