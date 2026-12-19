@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -82,6 +83,8 @@ FEATURE_SCHEMA = (
     "CREATE TABLE IF NOT EXISTS analytics_staff(uid INTEGER PRIMARY KEY,name TEXT NOT NULL,enabled INTEGER NOT NULL,show_customer INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS analytics_photo_quota(uid INTEGER,day TEXT,n INTEGER NOT NULL,PRIMARY KEY(uid,day))",
     "CREATE TABLE IF NOT EXISTS pickup_reversals(pickup_id INTEGER PRIMARY KEY REFERENCES pickup_events(id),actor TEXT NOT NULL,worker TEXT NOT NULL,dt TEXT NOT NULL)",
+    # Mini-app request idempotency; created on mini-app startup even if core.init() never ran.
+    "CREATE TABLE IF NOT EXISTS miniapp_requests(ref TEXT PRIMARY KEY,digest TEXT NOT NULL)",
 )
 
 
@@ -388,12 +391,16 @@ def _mask_fragments(fields):
     conflict = any(_visible_digits_conflict(full[0], value) for value in full[1:]) if full else False
     lead = ""
     tails = ["****"]
-    if full:
-        return full[0][:8], [full[0][-4:]], conflict
     heads = []
+    full_tails = []
+    if full:
+        # A full 16-character mask is the strongest evidence, but the other fields
+        # must still agree with it; a conflicting suffix/prefix is not auto-saved.
+        lead = full[0][:8]
+        full_tails = [full[0][-4:]]
     for key in ("card_number", "prefix"):
         value = fields[key]
-        if not value:
+        if not value or value in full:
             continue
         if re.fullmatch(r"[0-9*]{4,8}", value) and value[0].isdigit():
             heads.append(value.ljust(8, "*"))
@@ -407,11 +414,11 @@ def _mask_fragments(fields):
             if _visible_digits_conflict(lead, head):
                 conflict = True
             lead = _keep_visible_digit(lead, head)
-    explicit = []
+    explicit = list(full_tails)
     bare = []
     for key in ("last4_pattern", "suffix"):
         value = fields[key]
-        if not value:
+        if not value or value in full:
             continue
         if re.fullmatch(r"\d{3}", value):
             bare.append(value)
@@ -478,7 +485,8 @@ def card_candidates(connection, receipt):
     exact = [item for item in ranked if item[2] + item[4] == 0]
     if exact and not conflict:
         _card, prefix_matches, _prefix_errors, tail_matches, _tail_errors = exact[0]
-        if len(exact) == 1 and _card_evidence_is_strong(prefix_matches, tail_matches):
+        coupang_prefix_only = tail_matches == 0 and bool(receipt.get("store")) and store(receipt["store"]) == "Coupang"
+        if len(exact) == 1 and not coupang_prefix_only and _card_evidence_is_strong(prefix_matches, tail_matches):
             return [exact[0][0]], True
         return [item[0] for item in exact], False
     # OCR disagreement or incomplete evidence: show closest same-bank cards,
@@ -647,12 +655,14 @@ def purchase(c, d, hashes=()):
         raise ValueError("Mahsulot summalari karta to‘loviga teng emas.")
     grouped = {}
     for item in parsed:
-        key = item[:-2]
-        if key in grouped:
-            previous = grouped[key]
-            grouped[key] = (*key, previous[-2] + item[-2], previous[-1] + item[-1])
-        else:
+        # Same model + specs (case/spacing-insensitive) and same unit price -> one lot.
+        model_specs = tuple(" ".join(str(x).split()).casefold() for x in item[:-2])
+        key = (model_specs, Fraction(item[-1], item[-2]))
+        if key not in grouped:
             grouped[key] = item
+        else:
+            previous = grouped[key]
+            grouped[key] = (*previous[:-2], previous[-2] + item[-2], previous[-1] + item[-1])
     parsed = list(grouped.values())
     for h in hashes:
         if c.execute("SELECT 1 FROM image_hashes WHERE hash=?", (h,)).fetchone():
