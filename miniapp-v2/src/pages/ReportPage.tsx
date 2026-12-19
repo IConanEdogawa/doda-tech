@@ -37,9 +37,40 @@ export function ReportPage() {
 
   const owner = session.role === "admin" || session.role === "business";
   const cards: { title: string; value: string; zero: boolean }[] = [];
+  const fxSummary =
+    data.profit && typeof data.profit === "object" && (data.profit as Record<string, unknown>).fx_summary
+      ? ((data.profit as Record<string, unknown>).fx_summary as Record<string, unknown>)
+      : null;
   if (owner || session.rights.includes("profit_read")) {
-    const value = numberValue((data.profit as Record<string, unknown>)?.profit);
-    cards.push({ title: "Foyda / zarar", value: won(value), zero: value === 0 });
+    const settledProfit = numberValue((data.profit as Record<string, unknown>)?.profit);
+    const fxGross = fxSummary ? numberValue(fxSummary.gross_profit_krw) : 0;
+    const shownProfit = settledProfit !== 0 ? settledProfit : fxGross;
+    cards.push({ title: "Foyda / zarar (FX)", value: won(shownProfit), zero: shownProfit === 0 });
+    if (fxSummary && numberValue(fxSummary.total_sales_usd_cents) > 0) {
+      const salesUsd = numberValue(fxSummary.total_sales_usd_cents);
+      const salesKrw = numberValue(fxSummary.total_sales_krw);
+      const avgFx = numberValue(fxSummary.avg_fx_rate);
+      cards.push({
+        title: "Sotuvlar (USD / KRW)",
+        value: `${usd(salesUsd)} · ${won(salesKrw)}`,
+        zero: false,
+      });
+      if (avgFx > 0) {
+        cards.push({
+          title: "O‘rtacha kurs",
+          value: `1 $ = ${won(Math.round(avgFx))}`,
+          zero: false,
+        });
+      }
+      const recvUsd = numberValue(fxSummary.receivable_usd_cents);
+      if (recvUsd > 0) {
+        cards.push({
+          title: "Davr nasiyasi",
+          value: `${usd(recvUsd)} · ${won(numberValue(fxSummary.receivable_krw))}`,
+          zero: false,
+        });
+      }
+    }
   }
   if (owner || session.rights.includes("expenses")) {
     const value = expenseTotal(data.expenses);

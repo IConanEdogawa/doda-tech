@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 const DANGER_CHIPS = new Set(["Bekor qilingan", "Qaytarilgan"]);
 
 /**
- * Generic goods row: title, subtitle, optional right-side amount and status chips.
+ * Generic goods row: optional leading icon, title, subtitle, optional right-side amount and status chips.
  * Renders as a row-card; with `onClick` it becomes a button-like card.
  */
 export function GoodsCard({
+  icon,
   title,
   subtitle,
   amount,
@@ -14,6 +15,7 @@ export function GoodsCard({
   onClick,
   children,
 }: {
+  icon?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
   amount?: ReactNode;
@@ -39,6 +41,7 @@ export function GoodsCard({
       }
     >
       <div className="goods-card-head">
+        {icon ? <div className="goods-card-ico">{icon}</div> : null}
         <div className="row-body">
           <span className="row-title">{title}</span>
           {subtitle ? <span className="row-sub">{subtitle}</span> : null}

@@ -36,8 +36,11 @@ export type StockItem = {
   display: string;
   os: string;
   color: string;
+  qty?: number;
   available: number;
   cost?: number;
+  unit_cost?: number;
+  device_type?: string;
   company_name?: string;
   company?: string;
   number: string;
@@ -58,6 +61,7 @@ export type OrderItem = {
   qty: number;
   cost?: number;
   canceled: number;
+  device_type?: string;
   dt: string;
   number: string;
   store: string;

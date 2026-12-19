@@ -313,6 +313,7 @@ class ApiSnapshot(unittest.TestCase):
                 "card",
                 "company",
                 "companypay",
+                "customer_debt_pay",
                 "customer_v2_create",
                 "customer_v2_pay",
                 "deposit",
@@ -329,6 +330,7 @@ class ApiSnapshot(unittest.TestCase):
                 "finance_edit_order",
                 "finance_refund_order",
                 "merge_employee",
+                "ombor_cart_sell",
                 "pay",
                 "pick",
                 "reimburse",
@@ -350,6 +352,7 @@ class ApiSnapshot(unittest.TestCase):
         self.assertEqual(
             dict(sorted(miniapp.EXTRA.items())),
             {
+                "customer_debt_pay": 6,
                 "customer_v2_create": 4,
                 "customer_v2_pay": 6,
                 "edit_bank": 4,
@@ -364,6 +367,7 @@ class ApiSnapshot(unittest.TestCase):
                 "finance_edit_order": 5,
                 "finance_refund_order": 5,
                 "merge_employee": 3,
+                "ombor_cart_sell": 8,
                 "sale_return_safe": 4,
                 "sales_edit_line": 5,
                 "sales_edit_payment": 7,
@@ -414,6 +418,8 @@ class ApiSnapshot(unittest.TestCase):
             {
                 "customer_v2_create",
                 "customer_v2_pay",
+                "ombor_cart_sell",
+                "customer_debt_pay",
                 "export_create",
                 "export_receipt",
                 "export_exchange",

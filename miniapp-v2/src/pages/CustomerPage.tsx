@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
-import { ActionSheet } from "../components/ActionSheet";
+import { DeviceIconBadge, Glyph } from "../components/Glyph";
 import { PageHead } from "../components/PageHead";
 import { idText, isRec, num, recs, str, type Rec } from "../components/SheetForm";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
@@ -10,14 +10,33 @@ import { Button } from "../components/ui";
 import { formatDate, messageOf, usd, won } from "../format";
 import "../sales.css";
 
+function todayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  paid: "To‘landi",
+  partial: "Qisman",
+  unpaid: "Nasiya",
+};
+
 export function CustomerPage() {
   const { name = "" } = useParams();
   const [params] = useSearchParams();
   const customerName = decodeURIComponent(name);
   const [customer, setCustomer] = useState<Rec | null>(null);
+  const [lastFxRate, setLastFxRate] = useState("1380");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [action, setAction] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [payCurrency, setPayCurrency] = useState<"USD" | "KRW">("USD");
+  const [payAmount, setPayAmount] = useState("");
+  const [payFxRate, setPayFxRate] = useState("1380");
+  const [payDate, setPayDate] = useState(todayIso);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [requestId, setRequestId] = useState("");
@@ -30,10 +49,12 @@ export function CustomerPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    // export_sales has customers[] with {id, name, balance, goods, payments}; view=customers has no id.
     void api<unknown>("view", { view: "export_sales" }).then(async (exportSales) => {
       if (cancelled) return;
       const record = isRec(exportSales) ? exportSales : {};
+      if (typeof record.last_fx_rate === "string" && record.last_fx_rate.trim()) {
+        setLastFxRate(record.last_fx_rate.trim());
+      }
       const wanted = customerName.trim().toLocaleLowerCase();
       const queryId = params.get("id");
       const list = recs(record.customers);
@@ -45,7 +66,6 @@ export function CustomerPage() {
       setCustomerId(id);
       if (id) {
         try {
-          // customer_check expects the customer id in "customer", not the name.
           const check = await api<unknown>("customer_check", { customer: Number(id) });
           if (!cancelled) {
             setStatement(isRec(check) ? check : null);
@@ -67,27 +87,60 @@ export function CustomerPage() {
     return () => { cancelled = true; };
   }, [customerName, params, reload]);
 
-  const open = () => {
+  const openPay = () => {
     setRequestId(newRequestId());
     setActionError(null);
-    setAction(true);
+    setPayCurrency("USD");
+    setPayAmount("");
+    setPayFxRate(lastFxRate || "1380");
+    setPayDate(todayIso());
+    setPayOpen(true);
   };
-  const submit = async (values: Record<string, string>) => {
+
+  const fxNum = useMemo(() => {
+    const n = Number(payFxRate);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }, [payFxRate]);
+
+  const convertedUsdCents = useMemo(() => {
+    const raw = Number(payAmount);
+    if (!payAmount.trim() || !Number.isFinite(raw) || raw <= 0) return 0;
+    if (payCurrency === "USD") return Math.round(raw * 100);
+    if (fxNum <= 0) return 0;
+    return Math.round((raw / fxNum) * 100);
+  }, [payAmount, payCurrency, fxNum]);
+
+  const convertedKrw = useMemo(() => {
+    const raw = Number(payAmount);
+    if (!payAmount.trim() || !Number.isFinite(raw) || raw <= 0) return 0;
+    if (payCurrency === "KRW") return Math.round(raw);
+    if (fxNum <= 0) return 0;
+    return Math.round(raw * fxNum);
+  }, [payAmount, payCurrency, fxNum]);
+
+  const submitPay = async () => {
     if (customerId == null) {
       setActionError("Mijoz aniqlanmadi. Sahifani yangilab ko‘ring.");
+      return;
+    }
+    if (!payAmount.trim() || Number(payAmount) <= 0) {
+      setActionError("To‘lov summasini kiriting.");
+      return;
+    }
+    if (fxNum <= 0) {
+      setActionError("Valyuta kursini (1 $ = … ₩) kiriting.");
       return;
     }
     setBusy(true);
     setActionError(null);
     try {
-      // [id, summa USD, sana, kurs, wonga almashtirish sanasi, haqiqiy KRW]
       await runAction(
-        "customer_v2_pay",
-        [customerId, values.amount, values.date, values.rate, values.exchangeDate || values.date, values.real || "0"],
+        "customer_debt_pay",
+        [customerId, payAmount.trim(), payCurrency, payFxRate.trim(), payDate || todayIso(), ""],
         requestId,
       );
-      setAction(false);
-      window.location.reload();
+      setPayOpen(false);
+      setReload((value) => value + 1);
     } catch (payError: unknown) {
       setActionError(messageOf(payError));
     } finally {
@@ -103,14 +156,60 @@ export function CustomerPage() {
   const balance = customer.balance != null ? num(customer.balance) : statement ? num(statement.closing) : 0;
   const goods = recs(customer.goods);
   const payments = recs(customer.payments);
+  const fifoItems = recs(customer.fifo_items);
+
   return (
     <section className="section">
       {head}
       <div className="card sales-card">
         <strong>{balance > 0 ? "Qarz " + usd(balance) : balance < 0 ? "Oldindan to‘lov " + usd(-balance) : "Hisob-kitob yopiq"}</strong>
         {customer.spent != null ? <span className="row-sub">Jami berilgan: {usd(num(customer.spent))} · To‘langan: {usd(num(customer.paid))}</span> : null}
-        <div className="goods-actions"><Button onClick={open}>+ To‘lov kiritish</Button></div>
+        <div className="goods-actions">
+          <Button onClick={openPay} disabled={balance <= 0}>+ To‘lov kiritish</Button>
+        </div>
       </div>
+
+      {fifoItems.length > 0 ? (
+        <div className="card sales-card">
+          <div className="fifo-head">
+            <strong>Mahsulotlar bo‘yicha qarz (FIFO)</strong>
+            <span className="row-sub">To‘lov avval eng eski mahsulotni to‘liq yopadi</span>
+          </div>
+          <div className="fifo-list">
+            {fifoItems.map((item) => {
+              const total = num(item.total_usd_cents);
+              const paid = num(item.paid_usd_cents);
+              const rem = num(item.remaining_usd_cents);
+              const status = str(item.status) || "unpaid";
+              const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+              return (
+                <div key={idText(item.sale_id)} className="fifo-item">
+                  <div className="fifo-item-top">
+                    <DeviceIconBadge type={str(item.device_type)} size={16} />
+                    <div className="row-body">
+                      <span className="row-title">{str(item.model)} × {num(item.qty)}</span>
+                      <span className="row-sub">
+                        {formatDate(item.dt)} · {usd(num(item.unit_price_usd_cents))} / dona
+                        {item.fx_rate ? ` · 1$ = ${won(Math.round(num(item.fx_rate)))}` : ""}
+                      </span>
+                    </div>
+                    <span className={`status-pill status-pill--${status}`}>
+                      {STATUS_LABEL[status] ?? status}
+                    </span>
+                  </div>
+                  <div className="fifo-bar-track">
+                    <div className={`fifo-bar-fill status-fill--${status}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="fifo-item-foot">
+                    <span>To‘langan: {usd(paid)} / {usd(total)}</span>
+                    <strong>{rem > 0 ? `Qoldiq: ${usd(rem)}` : "Yopilgan"}</strong>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <div className="card sales-card">
         <strong>Hisob-kitob</strong>
@@ -128,28 +227,109 @@ export function CustomerPage() {
           ))}
           {payments.map((item, index) => (
             <div key={"p" + index} className="sales-line">
-              <span>{formatDate(item.dt)} · −{usd(num(item.amount))}</span>
+              <span>
+                {formatDate(item.dt)} · −{usd(num(item.amount))}
+                {str(item.currency) === "KRW" ? " (KRW)" : ""}
+              </span>
               {item.won != null ? <span className="row-sub">{won(num(item.won))}{item.rate ? " · Kurs: " + str(item.rate) : ""}</span> : null}
             </div>
           ))}
         </details>
       ) : null}
 
-      <ActionSheet
-        open={action}
-        title="Mijoz to‘lovi"
-        fields={[
-          { name: "amount", label: "Summa USD", type: "number" },
-          { name: "date", label: "Pul olingan sana", placeholder: "YYYY-MM-DD" },
-          { name: "rate", label: "Dollar kursi (KRW / USD)", type: "number" },
-          { name: "exchangeDate", label: "Wonga almashtirish sanasi", placeholder: "YYYY-MM-DD" },
-          { name: "real", label: "Haqiqiy KRW (avtomatik hisob uchun 0)", type: "number", value: 0 },
-        ]}
-        busy={busy}
-        error={actionError}
-        onClose={() => setAction(false)}
-        onSubmit={(values) => void submit(values)}
-      />
+      {payOpen ? (
+        <div className="sheet-backdrop" onClick={() => !busy && setPayOpen(false)}>
+          <div
+            className="sheet pay-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Qarz to‘lovi"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="cart-head">
+              <div>
+                <h2>Qarz to‘lovi (FIFO)</h2>
+                <span className="row-sub">Joriy qarz: {usd(balance)}</span>
+              </div>
+              <button type="button" className="cart-icon-btn" aria-label="Yopish" onClick={() => setPayOpen(false)} disabled={busy}>
+                <Glyph name="X" size={20} />
+              </button>
+            </div>
+
+            <div className="cart-pay-box">
+              <span className="field-label">To‘lov valyutasi</span>
+              <div className="toggle-pair">
+                <button
+                  type="button"
+                  className={payCurrency === "USD" ? "toggle-pill is-active" : "toggle-pill"}
+                  onClick={() => setPayCurrency("USD")}
+                >
+                  USD ($)
+                </button>
+                <button
+                  type="button"
+                  className={payCurrency === "KRW" ? "toggle-pill is-active" : "toggle-pill"}
+                  onClick={() => setPayCurrency("KRW")}
+                >
+                  KRW (₩)
+                </button>
+              </div>
+
+              <label className="field">
+                <span>Summa ({payCurrency})</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min="0"
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  placeholder={payCurrency === "USD" ? "Masalan: 250" : "Masalan: 350000"}
+                  autoFocus
+                />
+              </label>
+
+              <div className="cart-form-grid">
+                <label className="field">
+                  <span>Kurs (1 $ = … ₩)</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    value={payFxRate}
+                    onChange={(e) => setPayFxRate(e.target.value)}
+                    placeholder="1380"
+                  />
+                </label>
+                <label className="field">
+                  <span>Sana</span>
+                  <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                </label>
+              </div>
+
+              {convertedUsdCents > 0 ? (
+                <div className="cart-nasiya-preview">
+                  <span>
+                    Hisoblanadi: <strong>{usd(convertedUsdCents)}</strong> ({won(convertedKrw)})
+                  </span>
+                  <span>
+                    Qoladigan qarz: <strong>{usd(Math.max(0, balance - convertedUsdCents))}</strong>
+                  </span>
+                </div>
+              ) : null}
+
+              {actionError ? <p className="form-error">{actionError}</p> : null}
+
+              <div className="cart-foot">
+                <Button variant="tinted" onClick={() => setPayOpen(false)} disabled={busy}>Bekor</Button>
+                <Button onClick={() => void submitPay()} disabled={busy}>
+                  {busy ? "Saqlanmoqda…" : "To‘lovni saqlash"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

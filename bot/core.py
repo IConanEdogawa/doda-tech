@@ -33,6 +33,292 @@ RIGHTS = [
     "history",
     "customers",
 ]
+
+DEVICE_TYPES = (
+    "hair_dryer",
+    "laptop",
+    "desktop",
+    "phone",
+    "tablet",
+    "headphones",
+    "watch",
+    "tv",
+    "vacuum",
+    "appliance",
+    "camera",
+    "gaming",
+    "accessory",
+    "other",
+)
+
+_DEVICE_KEYWORDS = (
+    (
+        "hair_dryer",
+        (
+            "hair dryer",
+            "hairdryer",
+            "supersonic",
+            "airwrap",
+            "corrale",
+            "airstrait",
+            "фен",
+            "드라이기",
+            "헤어드라이",
+            "에어랩",
+            "슈퍼소닉",
+        ),
+    ),
+    (
+        "vacuum",
+        (
+            "vacuum",
+            "robot cleaner",
+            "spot+scrub",
+            "nurobi",
+            "roborock",
+            "dreame",
+            "gen5detect",
+            "v15 detect",
+            "v12 detect",
+            "v11",
+            "пылесос",
+            "청소기",
+            "로봇청소기",
+        ),
+    ),
+    (
+        "laptop",
+        (
+            "laptop",
+            "macbook",
+            "notebook",
+            "ultrabook",
+            "thinkpad",
+            "ideapad",
+            "zenbook",
+            "vivobook",
+            "legion",
+            "rog strix",
+            "rog zephyrus",
+            "tuf gaming",
+            "predator",
+            "nitro",
+            "victus",
+            "omen",
+            "pavilion",
+            "inspiron",
+            "latitude",
+            "xps ",
+            "lg gram",
+            "galaxy book",
+            "surface laptop",
+            "ноутбук",
+            "노트북",
+        ),
+    ),
+    (
+        "desktop",
+        (
+            "desktop",
+            "imac",
+            "mac mini",
+            "mac studio",
+            "mac pro",
+            "workstation",
+            "all-in-one",
+            "моноблок",
+            "десктоп",
+            "데스크탑",
+            "컴퓨터",
+        ),
+    ),
+    (
+        "tablet",
+        (
+            "ipad",
+            "galaxy tab",
+            "tablet",
+            "surface pro",
+            "планшет",
+            "태블릿",
+            "아이패드",
+        ),
+    ),
+    (
+        "phone",
+        (
+            "iphone",
+            "smartphone",
+            "galaxy s2",
+            "galaxy z ",
+            "galaxy a",
+            "galaxy fold",
+            "galaxy flip",
+            "pixel ",
+            "redmi",
+            "xiaomi",
+            "poco ",
+            "телефон",
+            "смартфон",
+            "스마트폰",
+            "휴대폰",
+            "아이폰",
+        ),
+    ),
+    (
+        "headphones",
+        (
+            "airpods",
+            "galaxy buds",
+            "headphone",
+            "earphone",
+            "earbud",
+            "wh-1000",
+            "wf-1000",
+            "beats ",
+            "bose quietcomfort",
+            "наушники",
+            "이어폰",
+            "헤드폰",
+            "에어팟",
+            "버즈",
+        ),
+    ),
+    (
+        "watch",
+        (
+            "apple watch",
+            "galaxy watch",
+            "smartwatch",
+            "garmin",
+            "часы",
+            "워치",
+            "스마트워치",
+        ),
+    ),
+    (
+        "tv",
+        (
+            "oled tv",
+            "qled",
+            "smart tv",
+            "television",
+            "monitor",
+            "монитор",
+            "телевизор",
+            "모니터",
+            "티비",
+        ),
+    ),
+    (
+        "camera",
+        (
+            "camera",
+            "gopro",
+            "osmo",
+            "dji ",
+            "lumix",
+            "fujifilm",
+            "canon eos",
+            "sony alpha",
+            "камера",
+            "카메라",
+            "고프로",
+        ),
+    ),
+    (
+        "gaming",
+        (
+            "playstation",
+            "ps5",
+            "ps4",
+            "xbox",
+            "nintendo",
+            "steam deck",
+            "rog ally",
+            "console",
+            "приставка",
+            "консоль",
+            "게임기",
+            "닌텐도",
+            "플레이스테이션",
+        ),
+    ),
+    (
+        "appliance",
+        (
+            "purifier",
+            "humidifier",
+            "coffee",
+            "espresso",
+            "microwave",
+            "refrigerator",
+            "fridge",
+            "washer",
+            "blender",
+            "toaster",
+            "kettle",
+            "air fryer",
+            "공기청정기",
+            "가습기",
+            "커피머신",
+            "전자레인지",
+            "냉장고",
+            "세탁기",
+        ),
+    ),
+    (
+        "accessory",
+        (
+            "charger",
+            "cable",
+            "adapter",
+            "case",
+            "cover",
+            "mouse",
+            "keyboard",
+            "hub",
+            "dock",
+            "powerbank",
+            "strap",
+            "apple pencil",
+            "stylus",
+            "чехол",
+            "заряд",
+            "мышь",
+            "клавиатура",
+            "충전기",
+            "케이블",
+            "마우스",
+            "키보드",
+            "케이스",
+            "어댑터",
+        ),
+    ),
+)
+
+
+def normalize_device_type(value):
+    key = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return key if key in DEVICE_TYPES else ""
+
+
+def infer_device_type(model, specs="", explicit=None):
+    chosen = normalize_device_type(explicit)
+    if chosen and chosen != "other":
+        return chosen
+    haystack = f"{model or ''} {specs or ''}".casefold()
+    for kind, keywords in _DEVICE_KEYWORDS:
+        if any(kw in haystack for kw in keywords):
+            return kind
+    # Spec-based heuristic: CPU + RAM/SSD usually indicates a laptop unless desktop matched above.
+    if specs and any(
+        tok in haystack for tok in ("rtx ", "gtx ", "ryzen ", "core i", "core ultra", "m1", "m2", "m3", "m4")
+    ):
+        return "laptop"
+    return chosen or "other"
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS companies(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS banks(id INTEGER PRIMARY KEY,company INTEGER NOT NULL REFERENCES companies,bank TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('credit','debit')),limit_krw INTEGER NOT NULL,opening INTEGER NOT NULL,UNIQUE(company,bank,kind));
@@ -83,15 +369,32 @@ FEATURE_SCHEMA = (
     "CREATE TABLE IF NOT EXISTS analytics_staff(uid INTEGER PRIMARY KEY,name TEXT NOT NULL,enabled INTEGER NOT NULL,show_customer INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS analytics_photo_quota(uid INTEGER,day TEXT,n INTEGER NOT NULL,PRIMARY KEY(uid,day))",
     "CREATE TABLE IF NOT EXISTS pickup_reversals(pickup_id INTEGER PRIMARY KEY REFERENCES pickup_events(id),actor TEXT NOT NULL,worker TEXT NOT NULL,dt TEXT NOT NULL)",
+    # Item-level FIFO debt payment allocations with FX metadata.
+    "CREATE TABLE IF NOT EXISTS sale_item_payments(id INTEGER PRIMARY KEY, payment_group INTEGER NOT NULL REFERENCES customer_v2_payments(id), sale INTEGER NOT NULL REFERENCES sales(id), amount_usd_cents INTEGER NOT NULL CHECK(amount_usd_cents>0), amount_krw INTEGER NOT NULL CHECK(amount_krw>=0), fx_rate REAL NOT NULL CHECK(fx_rate>0), dt TEXT NOT NULL)",
     # Mini-app request idempotency; created on mini-app startup even if core.init() never ran.
     "CREATE TABLE IF NOT EXISTS miniapp_requests(ref TEXT PRIMARY KEY,digest TEXT NOT NULL)",
 )
 
 
 def ensure_schema(connection):
-    """Create feature tables with the original IF NOT EXISTS statements."""
+    """Create feature tables and idempotently add new columns if missing."""
     for statement in FEATURE_SCHEMA:
         connection.execute(statement)
+    lot_cols = {r[1] for r in connection.execute("PRAGMA table_info(lots)")}
+    if lot_cols and "device_type" not in lot_cols:
+        connection.execute("ALTER TABLE lots ADD COLUMN device_type TEXT NOT NULL DEFAULT ''")
+    sale_cols = {r[1] for r in connection.execute("PRAGMA table_info(sales)")}
+    if sale_cols:
+        if "fx_rate" not in sale_cols:
+            connection.execute("ALTER TABLE sales ADD COLUMN fx_rate REAL")
+        if "cost_krw" not in sale_cols:
+            connection.execute("ALTER TABLE sales ADD COLUMN cost_krw INTEGER")
+    pay_cols = {r[1] for r in connection.execute("PRAGMA table_info(customer_v2_payments)")}
+    if pay_cols:
+        if "currency" not in pay_cols:
+            connection.execute("ALTER TABLE customer_v2_payments ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'")
+        if "original_amount" not in pay_cols:
+            connection.execute("ALTER TABLE customer_v2_payments ADD COLUMN original_amount INTEGER NOT NULL DEFAULT 0")
 
 
 def now():
@@ -194,7 +497,7 @@ def init():
             c.commit()
             c.execute("PRAGMA foreign_keys=ON")
         c.execute("BEGIN IMMEDIATE")
-        for col in ("gpu", "os", "color"):
+        for col in ("gpu", "os", "color", "device_type"):
             if col not in {r[1] for r in c.execute("PRAGMA table_info(lots)")}:
                 c.execute(f"ALTER TABLE lots ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         c.executemany("INSERT OR IGNORE INTO companies(name) VALUES(?)", [(x,) for x in COMPANIES])
@@ -650,19 +953,21 @@ def purchase(c, d, hashes=()):
             raise ValueError(
                 "Model/parametrni inglizchada kiriting: /fix items | JSON. Noma’lum parametrni bo‘sh qoldiring."
             )
-        parsed.append((model, *specs, q, cost))
+        dtype = infer_device_type(model, " ".join(specs), it.get("device_type"))
+        parsed.append((model, *specs, dtype, q, cost))
     if sum(x[-1] for x in parsed) != charge:
         raise ValueError("Mahsulot summalari karta to‘loviga teng emas.")
     grouped = {}
     for item in parsed:
         # Same model + specs (case/spacing-insensitive) and same unit price -> one lot.
-        model_specs = tuple(" ".join(str(x).split()).casefold() for x in item[:-2])
+        model_specs = tuple(" ".join(str(x).split()).casefold() for x in item[:-3])
         key = (model_specs, Fraction(item[-1], item[-2]))
         if key not in grouped:
             grouped[key] = item
         else:
             previous = grouped[key]
-            grouped[key] = (*previous[:-2], previous[-2] + item[-2], previous[-1] + item[-1])
+            merged_type = previous[-3] if previous[-3] and previous[-3] != "other" else item[-3]
+            grouped[key] = (*previous[:-3], merged_type, previous[-2] + item[-2], previous[-1] + item[-1])
     parsed = list(grouped.values())
     for h in hashes:
         if c.execute("SELECT 1 FROM image_hashes WHERE hash=?", (h,)).fetchone():
@@ -675,7 +980,7 @@ def purchase(c, d, hashes=()):
     for x in parsed:
         ar = x[-2] if d.get("delivered") is True else 0
         c.execute(
-            "INSERT INTO lots(order_id,model,cpu,ram,ssd,display,gpu,os,color,qty,cost,arrived) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO lots(order_id,model,cpu,ram,ssd,display,gpu,os,color,device_type,qty,cost,arrived) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (i, *x, ar),
         )
     if charge and not historical:
