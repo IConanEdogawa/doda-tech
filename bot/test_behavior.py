@@ -164,11 +164,15 @@ class Behavior(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 self.purchase(
                     conn,
-                    items=[dict(model="노트북", qty=1, line_charge=1000)],
+                    items=[dict(model="알수없는모델", qty=1, line_charge=1000)],
                 )
             self.assertEqual(
                 str(caught.exception),
-                "Model/parametrni inglizchada kiriting: /fix items | JSON. Noma’lum parametrni bo‘sh qoldiring.",
+                (
+                    "Chekdagi model nomi yoki parametrlari koreyscha yozilgan va ularni inglizchaga o‘girib bo‘lmadi, "
+                    "shuning uchun buyurtma saqlanmadi. Chekni aniqroq rasm bilan qayta yuboring yoki administratorga model nomini "
+                    "inglizcha kiritishni ayting (masalan, Lenovo IdeaPad Slim 3)."
+                ),
             )
         with core.tx() as conn:
             with self.assertRaises(ValueError) as caught:
@@ -207,7 +211,18 @@ class Behavior(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             with core.tx() as conn:
                 self.purchase(conn, order_id="hash-3", order_ids=["hash-3"], hashes=("abc",))
-        self.assertEqual(str(caught.exception), "Takroriy chek.")
+        self.assertEqual(
+            str(caught.exception),
+            "Bu chek rasmi avval yuborilgan va saqlangan. Bir xil chek ikkinchi marta saqlanmaydi.\n"
+            "Avval saqlangan buyurtma:\n"
+            "Do‘kon: Coupang\n"
+            "Buyurtma raqami: hash-2\n"
+            "Mahsulot: HP\n"
+            "Kompaniya: ETY GLOBAL\n"
+            "Summa: ₩1,000\n"
+            "Sana: 2026-11-02\n"
+            "Agar bu boshqa, yangi buyurtma bo‘lsa, uning o‘z chek rasmini yuboring.",
+        )
         translated = core.english_product("model", "다이슨")
         self.assertEqual(translated, "Dyson")
 

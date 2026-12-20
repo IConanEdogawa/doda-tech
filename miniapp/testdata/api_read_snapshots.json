@@ -267,6 +267,7 @@
                   }
                 ],
                 "company": 1,
+                "company_id": 1,
                 "company_name": "ETY GLOBAL",
                 "id": 1,
                 "kind": "credit",
@@ -1284,6 +1285,7 @@
                   }
                 ],
                 "company": 1,
+                "company_id": 1,
                 "company_name": "ETY GLOBAL",
                 "id": 1,
                 "kind": "credit",
