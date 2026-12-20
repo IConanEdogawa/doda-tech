@@ -599,9 +599,97 @@ def bank(x):
     return legacy_bank(x)
 
 
+# Korean (Hangul) laptop/product brands and series -> English names, longest first.
+KOREAN_BRANDS = {
+    "에이수스": "ASUS",
+    "아수스": "ASUS",
+    "레노버": "Lenovo",
+    "에이서": "Acer",
+    "갤럭시북": "Galaxy Book",
+    "갤럭시 북": "Galaxy Book",
+    "삼성": "Samsung",
+    "엘지": "LG",
+    "그램": "Gram",
+    "애플": "Apple",
+    "맥북": "MacBook",
+    "에이치피": "HP",
+    "델": "Dell",
+    "엠에스아이": "MSI",
+    "씽크패드": "ThinkPad",
+    "싱크패드": "ThinkPad",
+    "아이디어패드": "IdeaPad",
+    "리전": "Legion",
+    "리젼": "Legion",
+    "빅터스": "Victus",
+    "빅투스": "Victus",
+    "오멘": "OMEN",
+    "젠북": "ZenBook",
+    "젠 북": "ZenBook",
+    "비보북": "VivoBook",
+    "비보 북": "VivoBook",
+    "터프": "TUF",
+    "로그": "ROG",
+    "프레데터": "Predator",
+    "니트로": "Nitro",
+    "스위프트": "Swift",
+    "래티튜드": "Latitude",
+    "레티튜드": "Latitude",
+    "인스피론": "Inspiron",
+    "프레스티지": "Prestige",
+    "카타나": "Katana",
+    "씬": "Thin",
+    "울트라북": "Ultrabook",
+    "노트북": "Laptop",
+    "갤럭시": "Galaxy",
+    "서피스": "Surface",
+    "마이크로소프트": "Microsoft",
+    "레이저": "Razer",
+    "화웨이": "Huawei",
+    "샤오미": "Xiaomi",
+    "lg그램": "LG Gram",
+    "슬림": "Slim",
+    "프로": "Pro",
+    "에어로": "Aero",
+    "플러스": "Plus",
+    "울트라": "Ultra",
+    "에어": "Air",
+    "게이밍": "Gaming",
+    "엣지": "Edge",
+    "요가": "Yoga",
+    "모던": "Modern",
+    "사이보그": "Cyborg",
+    "소드": "Sword",
+    "크로스헤어": "Crosshair",
+    "아스파이어": "Aspire",
+    "익스텐사": "Extensa",
+    "트래블메이트": "TravelMate",
+    "엘리트북": "EliteBook",
+    "프로북": "ProBook",
+    "파빌리온": "Pavilion",
+    "엔비": "ENVY",
+    "스펙터": "Spectre",
+    "엑스퍼트북": "ExpertBook",
+}
+_KOREAN_BRAND_ORDER = sorted(KOREAN_BRANDS, key=len, reverse=True)
+
+
+def korean_brands_to_english(value):
+    """Replace known Hangul brand/series names with English. Unknown Hangul is left as is."""
+    v = str(value or "")
+    if not re.search(r"[가-힣]", v):
+        return v
+    for korean in _KOREAN_BRAND_ORDER:
+        if korean in v:
+            v = v.replace(korean, " " + KOREAN_BRANDS[korean] + " ")
+    # 기가바이트 is the Gigabyte brand in a model name unless it follows a capacity number (16기가바이트 = 16GB).
+    v = re.sub(r"(?<![\d\s])기가바이트|(?<!\d)\s기가바이트|^기가바이트", " Gigabyte", v)
+    return " ".join(v.split())
+
+
 def english_product(field, value):
     # Only explicit vocabulary; do not manufacture model codes or unseen specifications.
     v = " ".join(str(value or "").split())
+    v = korean_brands_to_english(v)
     mapping = {
         "다이슨": "Dyson",
         "뉴로비": "Nurobi",
@@ -913,6 +1001,53 @@ def profile(c, st, account, recipient, address, phone=None, postcode=None):
     )[0]
 
 
+_RECEIPT_KINDS = {"sale": "sotuv", "expenses": "xarajat", "pay": "bank to‘lovi", "deposit": "bankka pul tashlash"}
+
+
+def _saved_order_lines(row):
+    lines = [f"Do‘kon: {row['store']}", f"Buyurtma raqami: {row['number']}"]
+    if row["models"]:
+        lines.append(f"Mahsulot: {row['models']}")
+    if row["company_name"]:
+        lines.append(f"Kompaniya: {row['company_name']}")
+    if row["charge"] is not None:
+        lines.append(f"Summa: {won(row['charge'])}")
+    if row["dt"]:
+        lines.append(f"Sana: {str(row['dt'])[:10]}")
+    return lines
+
+
+def duplicate_receipt_message(c, hashes):
+    """Uzbek explanation for a receipt photo that was already saved, with the existing record details."""
+    lines = ["Bu chek rasmi avval yuborilgan va saqlangan. Bir xil chek ikkinchi marta saqlanmaydi."]
+    refs = []
+    for h in hashes or []:
+        row = c.execute("SELECT ref FROM image_hashes WHERE hash=?", (h,)).fetchone()
+        if row and row["ref"] not in refs:
+            refs.append(row["ref"])
+    for ref in refs:
+        kind, _, ident = str(ref).partition(":")
+        if kind == "order" and ident.isdigit():
+            row = c.execute(
+                """SELECT o.store,o.number,o.dt,o.charge,co.name company_name,
+                          (SELECT GROUP_CONCAT(l.model, ', ') FROM lots l WHERE l.order_id=o.id) models
+                   FROM orders o
+                   JOIN cards k ON k.id=o.card
+                   JOIN banks b ON b.id=k.bank_id
+                   JOIN companies co ON co.id=b.company
+                   WHERE o.id=?""",
+                (int(ident),),
+            ).fetchone()
+            if row:
+                lines.append("Avval saqlangan buyurtma:")
+                lines.extend(_saved_order_lines(row))
+                continue
+        if kind in _RECEIPT_KINDS:
+            lines.append(f"Bu rasm avval {_RECEIPT_KINDS[kind]} sifatida saqlangan.")
+    lines.append("Agar bu boshqa, yangi buyurtma bo‘lsa, uning o‘z chek rasmini yuboring.")
+    return "\n".join(lines)
+
+
 def duplicate_order_message(c, store_name, number):
     """Uzbek explanation of an existing store+order pair. Never includes SQLite internals."""
     store_name = str(store_name or "").strip() or "Noma’lum"
@@ -992,7 +1127,9 @@ def purchase(c, d, hashes=()):
         specs = [english_product(z, it.get(z)) for z in ("cpu", "ram", "ssd", "display", "gpu", "os", "color")]
         if any(re.search(r"[가-힣]", x) for x in [model, *specs]):
             raise ValueError(
-                "Model/parametrni inglizchada kiriting: /fix items | JSON. Noma’lum parametrni bo‘sh qoldiring."
+                "Chekdagi model nomi yoki parametrlari koreyscha yozilgan va ularni inglizchaga o‘girib bo‘lmadi, "
+                "shuning uchun buyurtma saqlanmadi. Chekni aniqroq rasm bilan qayta yuboring yoki administratorga model nomini "
+                "inglizcha kiritishni ayting (masalan, Lenovo IdeaPad Slim 3)."
             )
         dtype = infer_device_type(model, " ".join(specs), it.get("device_type"))
         parsed.append((model, *specs, dtype, q, cost))
@@ -1012,7 +1149,7 @@ def purchase(c, d, hashes=()):
     parsed = list(grouped.values())
     for h in hashes:
         if c.execute("SELECT 1 FROM image_hashes WHERE hash=?", (h,)).fetchone():
-            raise ValueError("Takroriy chek.")
+            raise ValueError(duplicate_receipt_message(c, hashes))
     i = insert(
         c,
         "INSERT INTO orders(store,number,dt,card,profile,charge,historical) VALUES(?,?,?,?,?,?,?)",

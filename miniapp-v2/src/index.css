@@ -1549,6 +1549,37 @@ select.input {
   font-weight: 600;
 }
 
+/* Keep long labels (Kompaniyalar) clear of the pill edges on narrow phones. */
+@media (max-width: 420px) {
+  .segmented {
+    gap: 2px;
+    padding: 3px;
+  }
+
+  .segment {
+    padding: 6px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+.sheet-delete {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.btn-danger {
+  background: #d93025;
+  color: #fff;
+}
+
+.btn-danger-text {
+  color: #d93025;
+}
+
 .segment.is-active {
   background: var(--surface);
   color: var(--ink);

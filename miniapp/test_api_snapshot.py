@@ -316,9 +316,13 @@ class ApiSnapshot(unittest.TestCase):
                 "customer_debt_pay",
                 "customer_v2_create",
                 "customer_v2_pay",
+                "delete_bank",
+                "delete_card",
+                "delete_company",
                 "deposit",
                 "edit_bank",
                 "edit_card",
+                "edit_company",
                 "edit_expense",
                 "edit_product",
                 "expense",
@@ -360,6 +364,10 @@ class ApiSnapshot(unittest.TestCase):
                 "customer_v2_pay": 6,
                 "edit_bank": 4,
                 "edit_card": 4,
+                "delete_bank": 1,
+                "delete_card": 1,
+                "delete_company": 1,
+                "edit_company": 2,
                 "edit_expense": 7,
                 "edit_product": 10,
                 "export_costs": 4,
@@ -392,7 +400,9 @@ class ApiSnapshot(unittest.TestCase):
         self.assertIs(miniapp.RELEASE["shop_exchange"][1], shop_credit.exchange)
         self.assertIs(miniapp.RELEASE["shop_sell"][1], release.shop_sell)
         self.assertIs(miniapp.RELEASE["shop_company_pay"][1], operations.shop_pay)
-        self.assertEqual(sorted(miniapp.OWNER_ONLY), ["company", "set_excel_url", "shop_manager"])
+        self.assertEqual(
+            sorted(miniapp.OWNER_ONLY), ["company", "delete_company", "edit_company", "set_excel_url", "shop_manager"]
+        )
         self.assertEqual(
             operations.RIGHTS,
             (

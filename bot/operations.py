@@ -135,6 +135,11 @@ def view(c, uid, v):
             ]
         )
         return {"name": r["name"], "rights": rights, "companies": [x for x in companies if x["id"] in r["companies"]]}
+    if v == "company_list":
+        r = get(c, uid)
+        if not r or not r["enabled"] or not ({"bank_edit", "bank_pay", "banks"} & set(r["rights"])):
+            raise PermissionError("Bu bo‘limga ruxsat yo‘q.")
+        return [dict(x) for x in core.rows(c, "SELECT id,name FROM companies") if x["id"] in set(r["companies"])]
     r = checked(c, uid, "expense_reimburse" if v == "expense_balance" else v)
     cos = set(r["companies"])
     names = dict(core.rows(c, "SELECT id,name FROM companies"))
@@ -442,6 +447,8 @@ def authorize_action(c, uid, cmd, args):
         "card": "bank_edit",
         "edit_bank": "bank_edit",
         "edit_card": "bank_edit",
+        "delete_card": "bank_edit",
+        "delete_bank": "bank_edit",
         "pay": "bank_pay",
         "deposit": "bank_pay",
     }
@@ -461,6 +468,10 @@ def authorize_action(c, uid, cmd, args):
         co = core.one(c, "SELECT company FROM expenses WHERE id=?", (core.num(args[0]),))[0]
     elif cmd in ("reimburse", "bank"):
         co = core.company(c, args[0])
+    elif cmd == "delete_card":
+        co = core.one(
+            c, "SELECT b.company FROM cards k JOIN banks b ON b.id=k.bank_id WHERE k.id=?", (core.num(args[0]),)
+        )[0]
     elif cmd == "edit_card":
         co = core.one(
             c, "SELECT b.company FROM cards k JOIN banks b ON b.id=k.bank_id WHERE k.id=?", (core.num(args[0]),)

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { FormSheet } from "../components/FormSheet";
+import { Button } from "../components/ui";
 
 export type SheetOption = { value: string; label: string };
 
@@ -27,6 +28,8 @@ export function SheetForm({
   error,
   onClose,
   onSubmit,
+  onDelete,
+  deleteText,
 }: {
   open: boolean;
   title: string;
@@ -37,9 +40,17 @@ export function SheetForm({
   error: string | null;
   onClose: () => void;
   onSubmit: (values: SheetValues) => void;
+  /** Optional O‘chirish with a second-tap confirmation. */
+  onDelete?: () => void;
+  deleteText?: string;
 }) {
   const [values, setValues] = useState<SheetValues>({});
   const [localError, setLocalError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    setConfirmDelete(false);
+  }, [open]);
   const signature = JSON.stringify(fields.map((field) => [field.name, field.value ?? "", field.options?.[0]?.value ?? ""]));
 
   useEffect(() => {
@@ -97,6 +108,23 @@ export function SheetForm({
         ),
       )}
       {localError || error ? <p className="field-error" role="alert">{localError ?? error}</p> : null}
+      {onDelete ? (
+        <div className="sheet-delete">
+          {confirmDelete ? (
+            <>
+              <p className="sheet-hint">{deleteText ?? "Rostdan ham o‘chirilsinmi? Bu amalni qaytarib bo‘lmaydi."}</p>
+              <div className="goods-actions">
+                <Button variant="tinted" disabled={busy} onClick={() => setConfirmDelete(false)}>Bekor qilish</Button>
+                <Button className="btn-danger" disabled={busy} onClick={onDelete}>Ha, o‘chirish</Button>
+              </div>
+            </>
+          ) : (
+            <Button variant="plain" className="btn-danger-text" disabled={busy} onClick={() => setConfirmDelete(true)}>
+              O‘chirish
+            </Button>
+          )}
+        </div>
+      ) : null}
     </FormSheet>
   );
 }
