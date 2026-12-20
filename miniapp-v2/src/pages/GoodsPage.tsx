@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams, type NavigateFunction } from "react-r
 
 import { action as runAction, api, newRequestId } from "../api";
 import { featuresFor, type Feature } from "../catalog";
+import { AddressLinks } from "../components/AddressLinks";
 import { CartSheet } from "../components/CartSheet";
 import { DeviceIconBadge, Glyph, type GlyphName } from "../components/Glyph";
 import { GoodsCard } from "../components/GoodsCard";
@@ -289,7 +290,15 @@ function SectionCard({
           title={pickup.model}
           subtitle={`${companyName(pickup)} · ${pickup.store} · #${pickup.number}`}
           amount={`Qolgan: ${pickup.remaining} dona`}
-        />
+        >
+          <AddressLinks
+            address={pickup.address}
+            matchedAddress={pickup.matched_address}
+            matchedLabel={pickup.matched_label}
+            naver={pickup.map_naver}
+            kakao={pickup.map_kakao}
+          />
+        </GoodsCard>
       );
     }
     return <PendingPickupCard pickup={pickup} />;
@@ -361,6 +370,13 @@ function PendingPickupCard({ pickup }: { pickup: PickupItem }) {
         subtitle={`${companyName(pickup)} · ${pickup.store} · #${pickup.number}`}
         amount={`Qolgan: ${pickup.remaining} dona`}
       >
+        <AddressLinks
+          address={pickup.address}
+          matchedAddress={pickup.matched_address}
+          matchedLabel={pickup.matched_label}
+          naver={pickup.map_naver}
+          kakao={pickup.map_kakao}
+        />
         <div className="goods-actions">
           <Button size="m" onClick={openSheet}>Olindi</Button>
         </div>

@@ -254,8 +254,14 @@
                 "bank": "woori",
                 "cards": [
                   {
+                    "available": 8000000,
+                    "balance": 7000000,
+                    "bank": "woori",
+                    "company_name": "ETY GLOBAL",
                     "holder": "Ali",
                     "id": 1,
+                    "kind": "credit",
+                    "limit_krw": 15000000,
                     "prefix": "94100912",
                     "suffix": "4682"
                   }
@@ -739,6 +745,15 @@
               "end": "2026-11-15",
               "fx_summary": {
                 "avg_fx_rate": null,
+                "companies": [
+                  {
+                    "cargo_krw": 0,
+                    "company": "ETY GLOBAL",
+                    "cost_krw": 0,
+                    "profit_krw": 0,
+                    "sales_krw": 0
+                  }
+                ],
                 "gross_profit_krw": 0,
                 "last_fx_rate": "",
                 "legacy_unrated_usd_cents": 85000,
@@ -746,6 +761,7 @@
                 "paid_usd_cents": 0,
                 "receivable_krw": 0,
                 "receivable_usd_cents": 0,
+                "total_cargo_krw": 0,
                 "total_cost_krw": 0,
                 "total_sales_krw": 0,
                 "total_sales_usd_cents": 85000
@@ -1255,8 +1271,14 @@
                 "bank": "woori",
                 "cards": [
                   {
+                    "available": 8000000,
+                    "balance": 7000000,
+                    "bank": "woori",
+                    "company_name": "ETY GLOBAL",
                     "holder": "Ali",
                     "id": 1,
+                    "kind": "credit",
+                    "limit_krw": 15000000,
                     "prefix": "94100912",
                     "suffix": "4682"
                   }
@@ -1738,6 +1760,15 @@
               "end": "2026-11-15",
               "fx_summary": {
                 "avg_fx_rate": null,
+                "companies": [
+                  {
+                    "cargo_krw": 0,
+                    "company": "ETY GLOBAL",
+                    "cost_krw": 0,
+                    "profit_krw": 0,
+                    "sales_krw": 0
+                  }
+                ],
                 "gross_profit_krw": 0,
                 "last_fx_rate": "",
                 "legacy_unrated_usd_cents": 85000,
@@ -1745,6 +1776,7 @@
                 "paid_usd_cents": 0,
                 "receivable_krw": 0,
                 "receivable_usd_cents": 0,
+                "total_cargo_krw": 0,
                 "total_cost_krw": 0,
                 "total_sales_krw": 0,
                 "total_sales_usd_cents": 85000
@@ -2085,8 +2117,22 @@
                 "available": 8000000,
                 "balance": 7000000,
                 "bank": "woori",
+                "cards": [
+                  {
+                    "available": 8000000,
+                    "balance": 7000000,
+                    "bank": "woori",
+                    "company_name": "ETY GLOBAL",
+                    "holder": "Ali",
+                    "kind": "credit",
+                    "limit_krw": 15000000,
+                    "prefix": "94100912",
+                    "suffix": "4682"
+                  }
+                ],
                 "company": "ETY GLOBAL",
-                "kind": "credit"
+                "kind": "credit",
+                "limit_krw": 15000000
               }
             ]
           },

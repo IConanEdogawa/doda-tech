@@ -130,21 +130,24 @@ def batch_view(c, b):
     paid = sum(p["amount"] for p in receipts)
     krw = sum(p["won"] or 0 for p in receipts)
     pending = sum(p["amount"] for p in receipts if p["won"] is None)
+    cargo_krw = settled_cargo_krw(b, paid, krw)
     # No result until actual cash, exchange and actual freight/other expenses are all known.
     ready = (
         total > 0
         and not changed
         and total == paid
         and pending == 0
-        and b["cargo_krw"] is not None
+        and cargo_krw is not None
         and b["other_krw"] is not None
     )
     result = []
     if ready:
         lines_active = [l for l in lines if l["active_qty"] > 0]
         revenue = allocate(krw, [l["total"] for l in lines_active])
-        freight = allocate(b["cargo_krw"], [l["estimated_freight_milli_cents"] for l in lines_active])
-        other = allocate(b["other_krw"], [l["total"] for l in lines_active])
+        freight = allocate_cargo(cargo_krw, lines_active)
+        other = (
+            allocate(b["other_krw"], [l["total"] for l in lines_active]) if b["other_krw"] else [0] * len(lines_active)
+        )
         groups = {}
         for i, l in enumerate(lines_active):
             g = groups.setdefault(
@@ -156,8 +159,10 @@ def batch_view(c, b):
             g["other"] += other[i]
             g["profit"] += revenue[i] - l["unit_cost"] - freight[i] - other[i]
         result = list(groups.values())
+    payload = dict(b)
+    payload["cargo_krw"] = cargo_krw if cargo_krw is not None else b["cargo_krw"]
     return {
-        **dict(b),
+        **payload,
         "lines": lines,
         "receipts": receipts,
         "total": total,
@@ -169,7 +174,28 @@ def batch_view(c, b):
         "ready": ready,
         "results": result,
         "profit": sum(r["profit"] for r in result) if ready else None,
+        "cargo_settled_krw": cargo_krw,
     }
+
+
+def settled_cargo_krw(batch, paid, krw):
+    """KRW cargo is known immediately. USD cargo converts at the payment settlement rate."""
+    usd_cents = int(batch["cargo_usd_cents"] or 0) if "cargo_usd_cents" in batch.keys() else 0
+    currency = (batch["cargo_currency"] if "cargo_currency" in batch.keys() else "KRW") or "KRW"
+    if currency == "USD" or usd_cents:
+        if paid > 0 and krw > 0:
+            return int(round(usd_cents * krw / paid))
+        return None
+    return batch["cargo_krw"]
+
+
+def allocate_cargo(cargo_krw, lines_active):
+    if not cargo_krw:
+        return [0] * len(lines_active)
+    weights = [l["estimated_freight_milli_cents"] for l in lines_active]
+    if sum(weights) <= 0:
+        weights = [l["total"] for l in lines_active]
+    return allocate(cargo_krw, weights)
 
 
 def get_batch(c, i):

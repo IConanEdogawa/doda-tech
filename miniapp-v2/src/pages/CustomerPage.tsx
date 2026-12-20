@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useParams, useSearchParams } from "react-router-dom";
+
+import { lockBodyScroll } from "../bodyLock";
 
 import { action as runAction, api, newRequestId } from "../api";
 import { DeviceIconBadge, Glyph } from "../components/Glyph";
@@ -44,6 +47,11 @@ export function CustomerPage() {
   const [statementError, setStatementError] = useState<string | null>(null);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    if (!payOpen) return;
+    return lockBodyScroll();
+  }, [payOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -237,8 +245,9 @@ export function CustomerPage() {
         </details>
       ) : null}
 
-      {payOpen ? (
-        <div className="sheet-backdrop" onClick={() => !busy && setPayOpen(false)}>
+      {payOpen ? createPortal(
+        <div className="sheet-root">
+        <div className="sheet-backdrop" onClick={() => !busy && setPayOpen(false)} />
           <div
             className="sheet pay-sheet"
             role="dialog"
@@ -328,7 +337,8 @@ export function CustomerPage() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </section>
   );

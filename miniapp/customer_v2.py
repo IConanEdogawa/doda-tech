@@ -497,7 +497,20 @@ def debt_pay(c, args):
 
 def cart_sell(c, args):
     """Create a multi-item Ombor cart sale in USD with FX rate and optional full/partial nasiya payment."""
-    name, dt, items_json, fx_rate, payment_mode, paid_amount, paid_currency, paid_fx_rate = args
+    if len(args) == 8:
+        args = [*args, "", "KRW"]
+    (
+        name,
+        dt,
+        items_json,
+        fx_rate,
+        payment_mode,
+        paid_amount,
+        paid_currency,
+        paid_fx_rate,
+        cargo_amount,
+        cargo_currency,
+    ) = args
     name = core.val(name, "Mijoz")
     dt = export_sales.valid_date(dt or core.today())
     r = rate(fx_rate)
@@ -532,13 +545,26 @@ def cart_sell(c, args):
         cost_krw = base * qty + max(0, min(consumed + qty, rem) - min(consumed, rem))
         prepared.append((lot, qty, unit_price_cents, cost_krw))
 
+    cargo_currency = str(cargo_currency or "KRW").strip().upper() or "KRW"
+    if cargo_currency not in ("USD", "KRW"):
+        raise ValueError("Kargo valyutasi USD yoki KRW bo‘lishi kerak.")
+    cargo_raw = str(cargo_amount or "").strip()
+    cargo_krw = 0
+    cargo_usd_cents = 0
+    if cargo_raw:
+        if cargo_currency == "USD":
+            cargo_usd_cents = export_sales.cents(cargo_raw)
+            cargo_krw = None
+        else:
+            cargo_krw = export_sales.won(cargo_raw, True)
+
     init(c)
     k = core.customer(c, name)
     opening = core.customer_balance(c, k)
     batch = core.insert(
         c,
-        "INSERT INTO export_batches(customer,dt,cargo_krw,other_krw,cost_note) VALUES(?,?,0,0,'Ombor savatcha')",
-        (k, dt),
+        "INSERT INTO export_batches(customer,dt,cargo_krw,other_krw,cost_note,cargo_usd_cents,cargo_currency) VALUES(?,?,?,0,'Ombor savatcha',?,?)",
+        (k, dt, cargo_krw, cargo_usd_cents, cargo_currency),
     )
     c.execute("INSERT INTO customer_v2_sale_rates VALUES(?,?)", (batch, str(r)))
     _save_last_fx_rate(c, str(r))

@@ -52,6 +52,7 @@ export function MenuHome() {
         { key: "orders", title: "Xaridlar", sub: "Barcha buyurtmalar", icon: "ShoppingBag", to: "/tovarlar/orders", show: owner || rights.includes("orders") || rights.includes("prices") },
         { key: "stock", title: "Ombor", sub: "Ombordagi qoldiq", icon: "Warehouse", to: "/tovarlar/stock", show: owner || rights.includes("stock") },
         { key: "pending", title: "Omborga qabul", sub: "Olinmagan yuklar", icon: "PackageCheck", tone: "cream", to: "/tovarlar/pending", show: owner || rights.includes("pickup") || rights.includes("pick") },
+        { key: "addresses", title: "Ombor manzillari", sub: "Saqlangan yetkazish manzillari", icon: "Truck", to: "/koproq/manzillar", show: owner || rights.includes("pickup") || rights.includes("stock") || rights.includes("pick") },
         { key: "history", title: "Qabul tarixi", sub: "Olingan yuklar tarixi", icon: "Clock3", to: "/tovarlar/history", show: owner || (rights.includes("pickup") && rights.includes("business_all")) },
       ],
     },

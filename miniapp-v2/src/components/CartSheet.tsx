@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
+import { lockBodyScroll } from "../bodyLock";
 import { messageOf, usd, won } from "../format";
 import { companyName, paramsOf, type StockItem } from "../goods/api-types";
 import { DeviceIconBadge, Glyph } from "./Glyph";
@@ -68,6 +70,8 @@ export function CartSheet({
   const [paidCurrency, setPaidCurrency] = useState<"USD" | "KRW">("USD");
   const [paidAmount, setPaidAmount] = useState("");
   const [paidFxRate, setPaidFxRate] = useState("");
+  const [cargoAmount, setCargoAmount] = useState("");
+  const [cargoCurrency, setCargoCurrency] = useState<"USD" | "KRW">("KRW");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +87,8 @@ export function CartSheet({
     setPaidCurrency("USD");
     setPaidAmount("");
     setPaidFxRate("");
+    setCargoAmount("");
+    setCargoCurrency("KRW");
     setCart({});
     setSelectedCustomer("");
     setCustomerQuery("");
@@ -155,7 +161,14 @@ export function CartSheet({
   }, [cartList]);
 
   const totalSalesKrw = fxNum > 0 ? Math.round((totalUsdCents / 100) * fxNum) : 0;
-  const estProfitKrw = totalSalesKrw - totalCostKrw;
+  const cargoPreviewKrw = useMemo(() => {
+    const raw = Number(cargoAmount);
+    if (!cargoAmount.trim() || !Number.isFinite(raw) || raw <= 0) return 0;
+    if (cargoCurrency === "KRW") return Math.round(raw);
+    if (fxNum <= 0) return 0;
+    return Math.round(raw * fxNum);
+  }, [cargoAmount, cargoCurrency, fxNum]);
+  const estProfitKrw = totalSalesKrw - totalCostKrw - cargoPreviewKrw;
 
   const effectivePaidRate = useMemo(() => {
     const custom = Number(paidFxRate);
@@ -171,6 +184,11 @@ export function CartSheet({
     if (effectivePaidRate <= 0) return 0;
     return Math.round((raw / effectivePaidRate) * 100);
   }, [paymentMode, totalUsdCents, paidAmount, paidCurrency, effectivePaidRate]);
+
+  useEffect(() => {
+    if (!open) return;
+    return lockBodyScroll();
+  }, [open]);
 
   if (!open) return null;
 
@@ -243,6 +261,13 @@ export function CartSheet({
       setError("Dollar kursini (1 $ = ... ₩) to‘g‘ri kiriting.");
       return;
     }
+    if (cargoAmount.trim()) {
+      const raw = Number(cargoAmount);
+      if (!Number.isFinite(raw) || raw < 0) {
+        setError("Kargo narxi noto‘g‘ri.");
+        return;
+      }
+    }
     if (paymentMode === "nasiya" && paidAmount.trim()) {
       const raw = Number(paidAmount);
       if (!Number.isFinite(raw) || raw < 0) {
@@ -273,6 +298,8 @@ export function CartSheet({
           paymentMode === "nasiya" ? paidAmount.trim() : "",
           paidCurrency,
           paidFxRate.trim() || fxRate.trim(),
+          cargoAmount.trim(),
+          cargoCurrency,
         ],
         requestId,
       );
@@ -285,8 +312,9 @@ export function CartSheet({
     }
   };
 
-  return (
-    <div className="sheet-backdrop" onClick={() => !busy && onClose()}>
+  return createPortal(
+    <div className="sheet-root">
+    <div className="sheet-backdrop" onClick={() => !busy && onClose()} />
       <div
         className="sheet cart-sheet"
         role="dialog"
@@ -489,6 +517,12 @@ export function CartSheet({
                           <span>Olib kelingan tannarx</span>
                           <span>{won(totalCostKrw)}</span>
                         </div>
+                        {cargoPreviewKrw > 0 ? (
+                          <div className="sales-line">
+                            <span>Kargo</span>
+                            <span>{won(cargoPreviewKrw)}</span>
+                          </div>
+                        ) : null}
                         <div className="sales-line">
                           <span>Taxminiy foyda</span>
                           <strong className={estProfitKrw >= 0 ? "text-green" : "text-danger"}>
@@ -500,6 +534,43 @@ export function CartSheet({
                     ) : null}
                   </>
                 ) : null}
+              </div>
+
+              <div className="cart-pay-box">
+                <span className="field-label">Kargo narxi</span>
+                <div className="toggle-pair">
+                  <button
+                    type="button"
+                    className={cargoCurrency === "USD" ? "toggle-pill is-active" : "toggle-pill"}
+                    onClick={() => setCargoCurrency("USD")}
+                  >
+                    USD ($)
+                  </button>
+                  <button
+                    type="button"
+                    className={cargoCurrency === "KRW" ? "toggle-pill is-active" : "toggle-pill"}
+                    onClick={() => setCargoCurrency("KRW")}
+                  >
+                    KRW (₩)
+                  </button>
+                </div>
+                <label className="field">
+                  <span>Kargo ({cargoCurrency})</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    min="0"
+                    value={cargoAmount}
+                    onChange={(e) => setCargoAmount(e.target.value)}
+                    placeholder={cargoCurrency === "USD" ? "0" : "0 ₩"}
+                  />
+                </label>
+                {cargoCurrency === "USD" ? (
+                  <span className="row-sub">USD kargo mijoz to‘lovi kelgandagi kurs bilan KRW ga o‘tkaziladi.</span>
+                ) : (
+                  <span className="row-sub">KRW kargo foydadan to‘g‘ridan-to‘g‘ri ayiriladi.</span>
+                )}
               </div>
 
               <div className="cart-form-grid">
@@ -628,6 +699,7 @@ export function CartSheet({
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
