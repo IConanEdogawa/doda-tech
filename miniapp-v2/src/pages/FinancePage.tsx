@@ -65,7 +65,7 @@ export function FinancePage() {
     setLoading(true);
     setError(null);
     const views: Record<FinanceTab, string[]> = {
-      banks: ["banks", "customers"],
+      banks: ["banks", "customers", "company_list"],
       expenses: ["expenses", "expense_center", "expense_balance"],
       companies: ["company_center"],
       profit: ["profit"],
@@ -209,6 +209,10 @@ type Sheet = {
   hint?: string;
   build: (values: Record<string, string>) => unknown[];
   submitLabel?: string;
+  deleteCmd?: string;
+  deleteArgs?: unknown[];
+  deleteText?: string;
+  doneText?: string;
 };
 
 /** One sheet for all finance actions; keeps the same requestId while the same payload is retried. */
@@ -222,6 +226,21 @@ function useSheetRunner(refresh: () => void) {
     setError(null);
     setSheet(next);
   };
+  const remove = async () => {
+    if (!sheet?.deleteCmd) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await runAction(sheet.deleteCmd, sheet.deleteArgs ?? [], newRequestId());
+      setSheet(null);
+      showToast("✓ O‘chirildi");
+      refresh();
+    } catch (actionError: unknown) {
+      setError(messageOf(actionError));
+    } finally {
+      setBusy(false);
+    }
+  };
   const submit = async (values: Record<string, string>) => {
     if (!sheet?.cmd) return;
     const args = sheet.build(values);
@@ -233,7 +252,7 @@ function useSheetRunner(refresh: () => void) {
     try {
       await runAction(sheet.cmd, args, requestId);
       setSheet(null);
-      showToast("✓ Saqlandi");
+      showToast(sheet.doneText ?? "✓ Saqlandi");
       refresh();
     } catch (actionError: unknown) {
       setError(messageOf(actionError));
@@ -252,6 +271,8 @@ function useSheetRunner(refresh: () => void) {
       error={error}
       onClose={() => setSheet(null)}
       onSubmit={(values) => void submit(values)}
+      onDelete={sheet?.deleteCmd ? () => void remove() : undefined}
+      deleteText={sheet?.deleteText}
     />
   );
   return { open, element, isOpen: sheet !== null };
@@ -272,9 +293,15 @@ function BanksView({ data, session, refresh }: { data: ViewData; session: Sessio
   const [params, setParams] = useSearchParams();
   const runner = useSheetRunner(refresh);
 
-  const names = [...new Set(banks.map((bank) => companyName(bank) || str(bank.company)).filter(Boolean))];
+  const allCompanies = Array.isArray(data.company_list) ? recs(data.company_list) : [];
+  const names = [...new Set([
+    ...allCompanies.map((item) => str(item.name)),
+    ...banks.map((bank) => companyName(bank) || str(bank.company)),
+  ].filter(Boolean))];
   const shown = company === ALL ? banks : banks.filter((bank) => (companyName(bank) || str(bank.company)) === company);
-  const companyOptions = bankCompanies(banks);
+  const companyOptions = allCompanies.length > 0
+    ? allCompanies.map((item) => ({ value: idText(item.id), label: str(item.name) }))
+    : bankCompanies(banks);
 
   const openBank = () => runner.open({
     title: "Bank qo‘shish",
@@ -317,6 +344,9 @@ function BanksView({ data, session, refresh }: { data: ViewData; session: Sessio
       { name: "opening", label: "Boshlang‘ich qarz/balans", type: "number", value: num(bank.opening) },
     ],
     build: (v) => [bank.id, v.name, v.limit, v.opening],
+    deleteCmd: "delete_bank",
+    deleteArgs: [bank.id],
+    deleteText: "Bu bank o‘chirilsinmi? Faqat kartasi va operatsiyasi yo‘q bank o‘chiriladi.",
   });
   const openEditCard = (card: Rec) => runner.open({
     title: "Kartani tahrirlash",
@@ -327,6 +357,9 @@ function BanksView({ data, session, refresh }: { data: ViewData; session: Sessio
       { name: "suffix", label: "Oxirgi 4 raqam", value: str(card.suffix) },
     ],
     build: (v) => [card.id, v.holder, v.prefix.trim(), v.suffix.trim()],
+    deleteCmd: "delete_card",
+    deleteArgs: [card.id],
+    deleteText: "Bu karta o‘chirilsinmi? Faqat buyurtmasi va operatsiyasi yo‘q karta o‘chiriladi.",
   });
 
   // Quick action from Home: open the payment sheet on the first payable credit bank.
@@ -610,6 +643,16 @@ function CompaniesView({ data, session, refresh }: { data: ViewData; session: Se
     fields: [{ name: "name", label: "Nomi" }],
     build: (v) => [v.name],
   });
+  const openEditCompany = (company: Rec) => runner.open({
+    title: "Kompaniyani tahrirlash",
+    cmd: "edit_company",
+    fields: [{ name: "name", label: "Nomi", value: str(company.name) }],
+    build: (v) => [company.id, v.name],
+    deleteCmd: "delete_company",
+    deleteArgs: [company.id],
+    deleteText: "Bu kompaniya o‘chirilsinmi? Faqat banki, buyurtmasi va boshqa yozuvlari yo‘q kompaniya o‘chiriladi.",
+  });
+  const admin = session.role === "admin";
   return (
     <>
       <div className="goods-actions">
@@ -628,6 +671,9 @@ function CompaniesView({ data, session, refresh }: { data: ViewData; session: Se
             <div className="goods-fact"><dt>Ombor</dt><dd>{num(company.stock)} dona</dd></div>
             <div className="goods-fact"><dt>Olinmagan</dt><dd>{num(company.pending)} dona</dd></div>
           </dl>
+          {admin && company.id != null ? (
+            <Button variant="plain" size="s" onClick={() => openEditCompany(company)}>Tahrirlash</Button>
+          ) : null}
         </div>
       ))}
       {runner.element}

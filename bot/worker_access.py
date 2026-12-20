@@ -268,7 +268,9 @@ def bot_route(bot, u, m, t):
         bot.send(u, result_text(data))
         return True
     except (ValueError, PermissionError) as e:
-        bot.send(u, "⚠️ " + str(e))
+        import bot_v09
+
+        bot.send(u, "⚠️ " + bot_v09.user_error_text(e))
         return True
     except Exception as e:
         logging.error("Analytics search: %s", type(e).__name__)

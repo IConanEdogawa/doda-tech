@@ -519,7 +519,10 @@ def data(c, view, start=None, end=None, light=False):
                 card["bank"] = b["bank"]
                 card["company_name"] = b["company_name"]
             b["cards"] = cards
+            b["company_id"] = b["company"]
         return bs
+    if view == "company_list":
+        return query("SELECT id,name FROM companies ORDER BY id")
     if view == "pickup":
         return stock_addresses.enrich_pickups(
             c,
@@ -637,6 +640,94 @@ def edit_bank(c, args):
     return g, {"before": before, "after": after}
 
 
+def _referenced(c, table, column, value):
+    return c.execute(f"SELECT 1 FROM {table} WHERE {column}=? LIMIT 1", (value,)).fetchone() is not None
+
+
+def delete_card(c, args):
+    k = core.num(args[0])
+    r = core.one(c, "SELECT k.*,b.bank FROM cards k JOIN banks b ON b.id=k.bank_id WHERE k.id=?", (k,))
+    if _referenced(c, "orders", "card", k) or _referenced(c, "bank_events", "card", k):
+        raise ValueError(
+            "Bu karta o‘chirilmadi: u bilan buyurtma yoki bank operatsiyalari saqlangan. "
+            "Tarix buzilmasligi uchun ishlatilgan kartani o‘chirib bo‘lmaydi."
+        )
+    c.execute("DELETE FROM cards WHERE id=?", (k,))
+    return k, {"deleted": {"bank": r["bank"], "holder": r["holder"], "prefix": r["prefix"], "suffix": r["suffix"]}}
+
+
+def delete_bank(c, args):
+    g = core.num(args[0])
+    b = core.one(c, "SELECT * FROM banks WHERE id=?", (g,))
+    if _referenced(c, "cards", "bank_id", g):
+        raise ValueError("Bu bank o‘chirilmadi: unda kartalar bor. Avval shu bankning kartalarini o‘chiring.")
+    if _referenced(c, "bank_events", "bank_id", g):
+        raise ValueError("Bu bank o‘chirilmadi: unda to‘lov yoki boshqa operatsiyalar saqlangan.")
+    c.execute("DELETE FROM banks WHERE id=?", (g,))
+    return g, {"deleted": {"bank": b["bank"], "company": b["company"], "kind": b["kind"]}}
+
+
+_COMPANY_LINKS = {
+    ("banks", "company"): "banklar",
+    ("expenses", "company"): "xarajatlar",
+    ("reimbursements", "company"): "xodimlarga qaytarilgan pullar",
+    ("company_payments", "company"): "kompaniyaga to‘lovlar",
+    ("shop_company_payments", "company"): "do‘kon orqali kompaniyaga to‘lovlar",
+    ("partner_rules", "company"): "hamkorlik ulushlari",
+    ("partner_closed", "company"): "yopilgan hamkorlik hisoblari",
+    ("partner_paid", "company"): "hamkorlarga to‘lovlar",
+}
+
+
+def _company_links(c, co):
+    """Human Uzbek names of record kinds still linked to a company (any table with a company column)."""
+    found = []
+    tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+    for table in tables:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", table) or table == "companies":
+            continue
+        for col in c.execute(f"PRAGMA table_info({table})").fetchall():
+            name = col[1]
+            if name not in ("company", "company_id") or not re.fullmatch(r"[a-z_]+", name):
+                continue
+            if c.execute(f"SELECT 1 FROM {table} WHERE {name}=? LIMIT 1", (co,)).fetchone():
+                found.append(_COMPANY_LINKS.get((table, name), "boshqa yozuvlar"))
+    if "operations_staff" in tables:
+        for row in c.execute("SELECT companies FROM operations_staff").fetchall():
+            try:
+                ids = json.loads(row[0])
+            except (TypeError, ValueError):
+                ids = []
+            if isinstance(ids, list) and co in [core.num(x) for x in ids if str(x).isdigit()]:
+                found.append("xodimlarga biriktirilgan")
+                break
+    return list(dict.fromkeys(found))
+
+
+def edit_company(c, args):
+    co = core.num(args[0])
+    r = core.one(c, "SELECT * FROM companies WHERE id=?", (co,))
+    name = core.val(args[1], "Nomi")
+    if c.execute("SELECT 1 FROM companies WHERE name=? COLLATE NOCASE AND id<>?", (name, co)).fetchone():
+        raise ValueError("Bunday nomli kompaniya allaqachon bor.")
+    c.execute("UPDATE companies SET name=? WHERE id=?", (name, co))
+    return co, {"before": {"name": r["name"]}, "after": {"name": name}}
+
+
+def delete_company(c, args):
+    co = core.num(args[0])
+    r = core.one(c, "SELECT * FROM companies WHERE id=?", (co,))
+    links = _company_links(c, co)
+    if links:
+        raise ValueError(
+            f"«{r['name']}» kompaniyasi o‘chirilmadi, chunki u bilan bog‘liq yozuvlar bor: "
+            + ", ".join(links)
+            + ". Faqat hech qanday yozuvi yo‘q kompaniyani o‘chirish mumkin."
+        )
+    c.execute("DELETE FROM companies WHERE id=?", (co,))
+    return co, {"deleted": {"name": r["name"]}}
+
+
 def edit_card(c, args):
     k, h, p, s = args
     k = core.num(k)
@@ -710,6 +801,10 @@ ALLOWED = {
     "undo_pick",
     "edit_bank",
     "edit_card",
+    "delete_card",
+    "delete_bank",
+    "edit_company",
+    "delete_company",
     "edit_expense",
     "reimburse",
     "companypay",
@@ -762,6 +857,10 @@ EXTRA = {
     "undo_pick": 1,
     "edit_bank": 4,
     "edit_card": 4,
+    "delete_card": 1,
+    "delete_bank": 1,
+    "edit_company": 2,
+    "delete_company": 1,
     "edit_expense": 7,
     "set_excel_url": 1,
     "edit_product": 10,
@@ -783,6 +882,10 @@ _DETAIL_COMMANDS = {
     "edit_product": lambda connection, _user, args, _worker: edit_product(connection, args),
     "edit_bank": lambda connection, _user, args, _worker: edit_bank(connection, args),
     "edit_card": lambda connection, _user, args, _worker: edit_card(connection, args),
+    "delete_card": lambda connection, _user, args, _worker: delete_card(connection, args),
+    "delete_bank": lambda connection, _user, args, _worker: delete_bank(connection, args),
+    "edit_company": lambda connection, _user, args, _worker: edit_company(connection, args),
+    "delete_company": lambda connection, _user, args, _worker: delete_company(connection, args),
     "edit_expense": lambda connection, _user, args, _worker: edit_expense(connection, args),
     "merge_employee": lambda connection, _user, args, _worker: (
         merge_employee(connection, args),
@@ -870,7 +973,7 @@ class MiniServer(ThreadingHTTPServer):
 
 
 # Business-wide delegation excludes owner/permission administration, even for all companies.
-OWNER_ONLY = {"company", "shop_manager", "set_excel_url"}
+OWNER_ONLY = {"company", "edit_company", "delete_company", "shop_manager", "set_excel_url"}
 
 # Built by miniapp-v2. Missing until `npm run build`; the old app does not use it.
 V2_DIST = ROOT.parent / "miniapp-v2" / "dist"
