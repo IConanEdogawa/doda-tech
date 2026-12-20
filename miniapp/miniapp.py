@@ -24,6 +24,7 @@ import receipt_png
 import release
 import sales_admin
 import shop_credit
+import stock_addresses
 import worker_access
 from actions import SPEC, run
 
@@ -327,10 +328,15 @@ def _fx_profit_summary(c, start, end):
             {batch_rate_expr} AS batch_fx_rate,
             SUM(a.qty - a.returned) AS active_qty,
             l.qty AS lot_qty,
-            l.cost AS lot_cost
+            l.cost AS lot_cost,
+            co.name AS company_name
         FROM sales s
         JOIN allocations a ON a.sale=s.id
         JOIN lots l ON l.id=a.lot
+        JOIN orders o ON o.id=l.order_id
+        JOIN cards k ON k.id=o.card
+        JOIN banks bnk ON bnk.id=k.bank_id
+        JOIN companies co ON co.id=bnk.company
         {exp_join}
         {rate_join}
         WHERE substr(s.dt,1,10) BETWEEN ? AND ?
@@ -397,11 +403,54 @@ def _fx_profit_summary(c, start, end):
             legacy_unrated_usd += usd_total
 
     avg_fx = round(total_sales_krw * 100 / rated_sales_usd, 2) if rated_sales_usd > 0 else None
+    companies = {}
+    cargo_by_company = {}
+    if has_exp:
+        for row in core.rows(c, "SELECT id FROM export_batches WHERE substr(dt,1,10) BETWEEN ? AND ?", (start, end)):
+            batch = export_sales.get_batch(c, row[0])
+            if not batch["ready"]:
+                continue
+            for item in batch["results"]:
+                cargo_by_company[item["company"]] = cargo_by_company.get(item["company"], 0) + int(
+                    item.get("cargo") or 0
+                )
+    for r in rows_data:
+        name = r["company_name"] or "Noma’lum"
+        bucket = companies.setdefault(
+            name, {"company": name, "sales_krw": 0, "cost_krw": 0, "cargo_krw": 0, "profit_krw": 0}
+        )
+        qty = int(r["active_qty"])
+        usd_total = qty * int(r["unit_price_usd_cents"])
+        fx = r["sale_fx_rate"]
+        if fx is None and r["batch_fx_rate"]:
+            try:
+                fx = float(r["batch_fx_rate"])
+            except (ValueError, TypeError):
+                fx = None
+        cost = r["sale_cost_krw"]
+        if cost is None:
+            cost = r["export_cost_krw"]
+        if cost is None and r["lot_qty"]:
+            cost = round(int(r["lot_cost"]) * qty / int(r["lot_qty"]))
+        cost = int(cost or 0)
+        p_usd, p_krw = paid_by_sale.get(r["sale_id"], (0, 0))
+        p_usd = min(usd_total, p_usd)
+        rem_usd = max(0, usd_total - p_usd)
+        if fx is not None and fx > 0:
+            rem_krw = round(rem_usd * fx / 100)
+            sale_krw = (p_krw if p_usd > 0 else 0) + rem_krw
+            bucket["sales_krw"] += sale_krw
+            bucket["cost_krw"] += cost
+    for name, bucket in companies.items():
+        bucket["cargo_krw"] = cargo_by_company.get(name, 0)
+        bucket["profit_krw"] = bucket["sales_krw"] - bucket["cost_krw"] - bucket["cargo_krw"]
+    cargo_total = sum(cargo_by_company.values())
     return {
         "total_sales_usd_cents": total_sales_usd,
         "total_sales_krw": total_sales_krw,
         "total_cost_krw": total_cost_krw,
-        "gross_profit_krw": total_sales_krw - total_cost_krw,
+        "total_cargo_krw": cargo_total,
+        "gross_profit_krw": total_sales_krw - total_cost_krw - cargo_total,
         "paid_usd_cents": paid_usd,
         "paid_krw": paid_krw,
         "receivable_usd_cents": receivable_usd,
@@ -409,6 +458,7 @@ def _fx_profit_summary(c, start, end):
         "legacy_unrated_usd_cents": legacy_unrated_usd,
         "avg_fx_rate": avg_fx,
         "last_fx_rate": customer_v2.last_fx_rate(c),
+        "companies": list(companies.values()),
     }
 
 
@@ -460,12 +510,25 @@ def data(c, view, start=None, end=None, light=False):
         for b in bs:
             b["balance"] = core.status(c, b["id"])["balance"]
             b["available"] = b["limit_krw"] - b["balance"] if b["kind"] == "credit" else b["balance"]
-            b["cards"] = query("SELECT id,holder,prefix,suffix FROM cards WHERE bank_id=?", (b["id"],))
+            cards = query("SELECT id,holder,prefix,suffix FROM cards WHERE bank_id=?", (b["id"],))
+            for card in cards:
+                card["limit_krw"] = b["limit_krw"]
+                card["available"] = b["available"]
+                card["balance"] = b["balance"]
+                card["kind"] = b["kind"]
+                card["bank"] = b["bank"]
+                card["company_name"] = b["company_name"]
+            b["cards"] = cards
         return bs
     if view == "pickup":
-        return query(
-            "SELECT l.id,l.model,l.qty-l.picked-l.canceled remaining,p.recipient,p.address,p.phone,p.postcode,o.number,o.store,c.name company_name FROM lots l JOIN orders o ON o.id=l.order_id JOIN profiles p ON p.id=o.profile JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies c ON c.id=b.company WHERE l.qty>l.picked+l.canceled ORDER BY p.address,o.dt,l.id LIMIT 500"
+        return stock_addresses.enrich_pickups(
+            c,
+            query(
+                "SELECT l.id,l.model,l.qty-l.picked-l.canceled remaining,p.recipient,p.address,p.phone,p.postcode,o.number,o.store,c.name company_name FROM lots l JOIN orders o ON o.id=l.order_id JOIN profiles p ON p.id=o.profile JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies c ON c.id=b.company WHERE l.qty>l.picked+l.canceled ORDER BY p.address,o.dt,l.id LIMIT 500"
+            ),
         )
+    if view == "stock_addresses":
+        return stock_addresses.list_addresses(c)
     if view == "stock":
         stock = [dict(x) for x in core.inventory(c) if x["available"] > 0]
         names = {x["id"]: x["name"] for x in query("SELECT id,name FROM companies")}
@@ -655,6 +718,9 @@ ALLOWED = {
     "customer_v2_create",
     "customer_v2_pay",
     "ombor_cart_sell",
+    "stock_address_add",
+    "stock_address_edit",
+    "stock_address_delete",
     "customer_debt_pay",
     "export_create",
     "export_receipt",
@@ -683,7 +749,10 @@ ALLOWED.update(RELEASE)
 EXTRA = {
     "customer_v2_create": 4,
     "customer_v2_pay": 6,
-    "ombor_cart_sell": 8,
+    "ombor_cart_sell": 10,
+    "stock_address_add": 4,
+    "stock_address_edit": 5,
+    "stock_address_delete": 1,
     "customer_debt_pay": 6,
     "export_create": 3,
     "export_receipt": 5,
@@ -724,6 +793,9 @@ _PLAIN_COMMANDS = {
     "customer_v2_create": lambda connection, _user, args, _worker: customer_v2.create(connection, args),
     "customer_v2_pay": lambda connection, _user, args, _worker: customer_v2.payment(connection, args),
     "ombor_cart_sell": lambda connection, _user, args, _worker: customer_v2.cart_sell(connection, args),
+    "stock_address_add": lambda connection, _user, args, _worker: stock_addresses.add(connection, args),
+    "stock_address_edit": lambda connection, _user, args, _worker: stock_addresses.edit(connection, args),
+    "stock_address_delete": lambda connection, _user, args, _worker: stock_addresses.delete(connection, args),
     "customer_debt_pay": lambda connection, _user, args, _worker: customer_v2.debt_pay(connection, args),
     "export_create": lambda connection, _user, args, _worker: export_sales.create(connection, args),
     "export_receipt": lambda connection, _user, args, _worker: export_sales.receipt(connection, args),
@@ -788,25 +860,13 @@ def action(connection, user, command, args, request_id):
 # Limit concurrency on the small VPS. Slow report/PNG requests no longer block all other requests.
 class MiniServer(ThreadingHTTPServer):
     daemon_threads = True
-    request_queue_size = 24
+    request_queue_size = 32
 
     def __init__(self, *a, **k):
-        self.slots = BoundedSemaphore(6)
+        # API writes/reads share a small slot pool. Static GET must not wait on it,
+        # otherwise the Mini App freezes while fonts and scripts queue behind reports.
+        self.slots = BoundedSemaphore(12)
         super().__init__(*a, **k)
-
-    def process_request(self, request, address):
-        self.slots.acquire()
-        try:
-            super().process_request(request, address)
-        except BaseException:
-            self.slots.release()
-            raise
-
-    def process_request_thread(self, request, address):
-        try:
-            super().process_request_thread(request, address)
-        finally:
-            self.slots.release()
 
 
 # Business-wide delegation excludes owner/permission administration, even for all companies.
@@ -1056,7 +1116,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._operations_shop_view(connection, user)
         if view_name == "profit":
             return self._operations_profit_view(connection, user, payload)
-        return operations.view(connection, user["id"], view_name)
+        if view_name == "stock_addresses":
+            profile = operations.get(connection, user["id"])
+            rights = set(profile["rights"]) if profile and profile["enabled"] else set()
+            if not rights & {"pickup", "stock", "pick"}:
+                raise PermissionError("Bu bo‘limga ruxsat yo‘q.")
+            return stock_addresses.list_addresses(connection)
+        result = operations.view(connection, user["id"], view_name)
+        if view_name == "pickup" and isinstance(result, list):
+            return stock_addresses.enrich_pickups(connection, result)
+        return result
 
     def _operations_action(self, connection, user, payload):
         command = payload.get("cmd")
@@ -1223,6 +1292,15 @@ class Handler(BaseHTTPRequestHandler):
         return routes.get(path, self._admin_action)(payload, user, role)
 
     def do_POST(self):
+        acquired = self.server.slots.acquire(timeout=8)
+        if not acquired:
+            return self.reply(503, {"error": "Server band. Qayta urinib ko‘ring."})
+        try:
+            self._do_POST()
+        finally:
+            self.server.slots.release()
+
+    def _do_POST(self):
         try:
             if self.path not in (
                 "/api/view",
@@ -1258,7 +1336,19 @@ class Handler(BaseHTTPRequestHandler):
         except PermissionError as error:
             self.reply(403, {"error": str(error)})
         except (ValueError, TypeError, KeyError, AttributeError, sqlite3.IntegrityError) as error:
-            self.reply(400, {"error": str(error) if isinstance(error, ValueError) else "Ma’lumotni tekshiring."})
+            if isinstance(error, sqlite3.IntegrityError):
+                raw = str(error)
+                if "orders.store" in raw and "orders.number" in raw:
+                    message = "Bu buyurtma allaqachon saqlangan. Bir xil do‘kon va buyurtma raqami qayta yozilmaydi."
+                else:
+                    message = "Ma’lumotni tekshiring."
+            elif isinstance(error, ValueError):
+                message = str(error)
+                if "UNIQUE constraint" in message or "constraint failed" in message.lower():
+                    message = "Ma’lumotni tekshiring."
+            else:
+                message = "Ma’lumotni tekshiring."
+            self.reply(400, {"error": message})
         except Exception as error:
             logging.error("Mini App error: %s", type(error).__name__)
             self.reply(500, {"error": "Server xatosi. Keyinroq qayta urinib ko‘ring."})

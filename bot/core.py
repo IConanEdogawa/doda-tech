@@ -373,6 +373,8 @@ FEATURE_SCHEMA = (
     "CREATE TABLE IF NOT EXISTS sale_item_payments(id INTEGER PRIMARY KEY, payment_group INTEGER NOT NULL REFERENCES customer_v2_payments(id), sale INTEGER NOT NULL REFERENCES sales(id), amount_usd_cents INTEGER NOT NULL CHECK(amount_usd_cents>0), amount_krw INTEGER NOT NULL CHECK(amount_krw>=0), fx_rate REAL NOT NULL CHECK(fx_rate>0), dt TEXT NOT NULL)",
     # Mini-app request idempotency; created on mini-app startup even if core.init() never ran.
     "CREATE TABLE IF NOT EXISTS miniapp_requests(ref TEXT PRIMARY KEY,digest TEXT NOT NULL)",
+    # Saved warehouse delivery addresses used to unmask receipt addresses.
+    "CREATE TABLE IF NOT EXISTS stock_addresses(id INTEGER PRIMARY KEY, label TEXT NOT NULL DEFAULT '', address TEXT NOT NULL, postcode TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)",
 )
 
 
@@ -395,6 +397,12 @@ def ensure_schema(connection):
             connection.execute("ALTER TABLE customer_v2_payments ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'")
         if "original_amount" not in pay_cols:
             connection.execute("ALTER TABLE customer_v2_payments ADD COLUMN original_amount INTEGER NOT NULL DEFAULT 0")
+    batch_cols = {r[1] for r in connection.execute("PRAGMA table_info(export_batches)")}
+    if batch_cols:
+        if "cargo_usd_cents" not in batch_cols:
+            connection.execute("ALTER TABLE export_batches ADD COLUMN cargo_usd_cents INTEGER NOT NULL DEFAULT 0")
+        if "cargo_currency" not in batch_cols:
+            connection.execute("ALTER TABLE export_batches ADD COLUMN cargo_currency TEXT NOT NULL DEFAULT 'KRW'")
 
 
 def now():
@@ -905,6 +913,37 @@ def profile(c, st, account, recipient, address, phone=None, postcode=None):
     )[0]
 
 
+def duplicate_order_message(c, store_name, number):
+    """Uzbek explanation of an existing store+order pair. Never includes SQLite internals."""
+    store_name = str(store_name or "").strip() or "Noma’lum"
+    number = str(number or "").strip() or "Noma’lum"
+    row = c.execute(
+        """SELECT o.store,o.number,o.dt,o.charge,co.name company_name,
+                  (SELECT GROUP_CONCAT(l.model, ', ') FROM lots l WHERE l.order_id=o.id) models
+           FROM orders o
+           JOIN cards k ON k.id=o.card
+           JOIN banks b ON b.id=k.bank_id
+           JOIN companies co ON co.id=b.company
+           WHERE o.store=? AND o.number=?""",
+        (store_name, number),
+    ).fetchone()
+    lines = [
+        "Bu buyurtma allaqachon saqlangan. Bir xil do‘kon va buyurtma raqami qayta yozilmaydi.",
+        f"Do‘kon: {store_name}",
+        f"Buyurtma raqami: {number}",
+    ]
+    if row:
+        if row["models"]:
+            lines.append(f"Mahsulot: {row['models']}")
+        if row["company_name"]:
+            lines.append(f"Kompaniya: {row['company_name']}")
+        if row["charge"] is not None:
+            lines.append(f"Summa: {won(row['charge'])}")
+        if row["dt"]:
+            lines.append(f"Sana: {str(row['dt'])[:10]}")
+    return "\n".join(lines)
+
+
 def dyson_order_number(value):
     v = value.strip()
     m = re.fullmatch(r"#?(?:KCP)?([0-9]{12})", v, re.IGNORECASE)
@@ -930,6 +969,8 @@ def purchase(c, d, hashes=()):
             "SELECT 1 FROM orders WHERE store=? AND UPPER(TRIM(number)) IN (?,?,?,?)", (st, *aliases)
         ).fetchone():
             raise ValueError("Takroriy Dyson buyurtmasi.")
+    if c.execute("SELECT 1 FROM orders WHERE store=? AND number=?", (st, oid)).fetchone():
+        raise ValueError(duplicate_order_message(c, st, oid))
     dt = purchase_date(d.get("date"))
     charge = num(d.get("card_amount"), True)
     card, note = card_match(c, d) if not d.get("card_id") else (num(d["card_id"]), "")

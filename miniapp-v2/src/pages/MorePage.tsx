@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { Button, Field } from "../components/ui";
 import { formatDate, messageOf, won } from "../format";
 import { useSession } from "../session";
+import { AddressesPage } from "./AddressesPage";
 import { ReportPage } from "./ReportPage";
 import "../more.css";
 
@@ -32,6 +33,7 @@ export function MorePage() {
   if (featureId === "excel" && admin) return <ExcelPage />;
   if (featureId === "profile") return <ProfilePage />;
   if (featureId === "hisobot") return <ReportPage />;
+  if (featureId === "manzillar") return <AddressesPage />;
 
   const items = [
     { id: "analytics", title: "Analitika", show: owner || session.role === "analytics" || session.rights.includes("analytics") },

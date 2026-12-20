@@ -17,6 +17,7 @@ import { MorePage } from "./pages/MorePage";
 import { ReportPage } from "./pages/ReportPage";
 import { MenuHome } from "./pages/MenuHome";
 import { PlusPage } from "./pages/PlusPage";
+import { AddressesPage } from "./pages/AddressesPage";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { SessionProvider, useSession } from "./session";
 
@@ -63,6 +64,7 @@ function Access() {
         <Route path="koproq" element={<MenuHome />} />
         <Route path="koproq/:featureId" element={<MorePage />} />
         <Route path="koproq/hisobot" element={<ReportPage />} />
+        <Route path="koproq/manzillar" element={<AddressesPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

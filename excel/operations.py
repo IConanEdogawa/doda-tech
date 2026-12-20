@@ -120,6 +120,11 @@ def checked(c, uid, view):
 
 
 def view(c, uid, v):
+    if v == "stock_addresses":
+        r = get(c, uid)
+        if not r or not r["enabled"] or not ({"pickup", "stock", "pick"} & set(r["rights"])):
+            raise PermissionError("Bu bo‘limga ruxsat yo‘q.")
+        return []
     if v == "staff_home":
         r = get(c, uid)
         if not r or not r["enabled"]:
@@ -221,23 +226,37 @@ def view(c, uid, v):
             if x["company"] not in cos:
                 continue
             b = core.status(c, x["id"])["balance"]
+            available = x["limit_krw"] - b if x["kind"] == "credit" else b
+            cards = []
+            for z in core.rows(c, "SELECT id,holder,prefix,suffix FROM cards WHERE bank_id=?", (x["id"],)):
+                card = {
+                    "holder": z["holder"],
+                    "prefix": z["prefix"],
+                    "suffix": z["suffix"],
+                    "limit_krw": x["limit_krw"],
+                    "available": available,
+                    "balance": b,
+                    "kind": x["kind"],
+                    "bank": x["bank"],
+                    "company_name": names[x["company"]],
+                }
+                if "bank_edit" in r["rights"]:
+                    card["id"] = z["id"]
+                cards.append(card)
             item = {
                 "company": names[x["company"]],
                 "bank": x["bank"],
                 "kind": x["kind"],
                 "balance": b,
-                "available": x["limit_krw"] - b if x["kind"] == "credit" else b,
+                "available": available,
+                "limit_krw": x["limit_krw"],
+                "cards": cards,
             }
             if "bank_edit" in r["rights"]:
                 item.update(
                     id=x["id"],
                     company_id=x["company"],
-                    limit_krw=x["limit_krw"],
                     opening=x["opening"],
-                    cards=[
-                        dict(z)
-                        for z in core.rows(c, "SELECT id,holder,prefix,suffix FROM cards WHERE bank_id=?", (x["id"],))
-                    ],
                     can_edit=True,
                 )
             if "bank_pay" in r["rights"]:
@@ -410,6 +429,11 @@ def authorize_action(c, uid, cmd, args):
         return global_right(c, uid, "sales_manage")
     if cmd in SHOP_COMMANDS:
         return global_right(c, uid, "shop_manage")
+    if cmd in ("stock_address_add", "stock_address_edit", "stock_address_delete"):
+        r = get(c, uid)
+        if not r or not r["enabled"] or not ({"pickup", "stock", "pick"} & set(r["rights"])):
+            raise PermissionError("Bu amalga ruxsat yo‘q.")
+        return r
     direct = {
         "edit_product": "product_edit",
         "finance_edit_order": "order_finance",

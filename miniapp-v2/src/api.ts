@@ -28,7 +28,12 @@ export async function api<T>(path: string, body: Record<string, unknown> = {}): 
       body: JSON.stringify({ ...body, ...authFields() }),
       signal: controller.signal,
     });
-    const payload = (await response.json()) as { data?: T; error?: string };
+    let payload: { data?: T; error?: string } = {};
+    try {
+      payload = (await response.json()) as { data?: T; error?: string };
+    } catch {
+      throw new ApiError("Server javobi o‘qilmadi. Qayta urinib ko‘ring.", response.status);
+    }
     if (!response.ok) throw new ApiError(payload.error || "Server xatosi", response.status);
     return payload.data as T;
   } catch (error) {

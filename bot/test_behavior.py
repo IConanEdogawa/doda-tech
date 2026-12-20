@@ -399,6 +399,31 @@ class Behavior(unittest.TestCase):
             self.candidates({"bank": "우리", "store": "Coupang", "prefix": "94106120", "suffix": "2064"})[1]
         )
 
+    def test_duplicate_coupang_order_explains_existing_row(self):
+        with core.tx() as conn:
+            self.purchase(conn, order_id="DUP-1", order_ids=["DUP-1"])
+        with core.tx() as conn:
+            with self.assertRaises(ValueError) as caught:
+                self.purchase(conn, order_id="DUP-1", order_ids=["DUP-1"])
+        message = str(caught.exception)
+        self.assertIn("allaqachon saqlangan", message)
+        self.assertIn("Coupang", message)
+        self.assertIn("DUP-1", message)
+        self.assertIn("HP", message)
+        self.assertIn("ETY GLOBAL", message)
+        self.assertNotIn("UNIQUE constraint", message)
+        self.assertNotIn("SQLITE", message.upper())
+
+    def test_bot_hides_raw_sqlite_duplicate_error(self):
+        import sqlite3
+
+        text = bot_v09.save_error_text(
+            {"data": {"store": "Coupang", "order_id": "NOPE"}},
+            sqlite3.IntegrityError("UNIQUE constraint failed: orders.store, orders.number"),
+        )
+        self.assertNotIn("UNIQUE constraint", text)
+        self.assertIn("allaqachon saqlangan", text)
+
     def test_ensure_schema_creates_miniapp_requests(self):
         with core.tx() as conn:
             conn.execute("DROP TABLE miniapp_requests")

@@ -341,20 +341,36 @@ function BanksView({ data, session, refresh }: { data: ViewData; session: Sessio
   const withLimit = banks.filter((bank) => bank.limit_krw != null || bank.available != null);
   return (
     <>
-      <div className="finance-summary">
+      <div className="finance-summary finance-summary-single">
         {customers.length > 0 || owner ? (
           <div className="card finance-summary-card">
             <span>Mijozlar qarzi</span>
             <strong>{usd(customers.reduce((sum, item) => sum + Math.max(0, num(item.balance)), 0))}</strong>
           </div>
         ) : null}
-        {withLimit.length > 0 ? (
-          <div className="card finance-summary-card">
-            <span>Kartalar bo‘sh limiti</span>
-            <strong>{won(withLimit.reduce((sum, bank) => sum + Math.max(0, num(bank.available)), 0))}</strong>
-          </div>
-        ) : null}
       </div>
+      {withLimit.length > 0 ? (
+        <div className="card finance-card-limits">
+          <strong>Kartalar limiti</strong>
+          {shown.flatMap((bank, bankIndex) => {
+            const cards = recs(bank.cards);
+            const rows = cards.length > 0 ? cards : [bank];
+            return rows.map((card, cardIndex) => (
+              <div className="finance-limit-line" key={(idText(card.id) || str(bank.bank) || String(bankIndex)) + "-" + cardIndex}>
+                <span>
+                  {cards.length > 0
+                    ? `${str(card.prefix)}•••• ${str(card.suffix)} · ${str(card.holder) || str(bank.bank)}`
+                    : str(bank.bank) || "Bank"}
+                </span>
+                <strong>
+                  Bo‘sh {won(num(card.available ?? bank.available))}
+                  <span className="row-sub">Limit {won(num(card.limit_krw ?? bank.limit_krw))}</span>
+                </strong>
+              </div>
+            ));
+          })}
+        </div>
+      ) : null}
       <CompanyChips names={names} value={company} onChange={setCompany} />
       {canEdit ? (
         <div className="goods-actions">
@@ -381,6 +397,9 @@ function BanksView({ data, session, refresh }: { data: ViewData; session: Sessio
                   {cards.map((card, cardIndex) => (
                     <p className="finance-card-line" key={idText(card.id) || String(cardIndex)}>
                       {str(card.prefix)}•••• {str(card.suffix)} · {str(card.holder)}
+                      {card.limit_krw != null || bank.limit_krw != null
+                        ? ` · Limit ${won(num(card.limit_krw ?? bank.limit_krw))} · Bo‘sh ${won(num(card.available ?? bank.available))}`
+                        : ""}
                       {canEdit && card.id != null ? <Button variant="plain" size="s" onClick={() => openEditCard(card)}>Tahrirlash</Button> : null}
                     </p>
                   ))}
@@ -632,6 +651,14 @@ function ProfitView({ data }: { data: ViewData }) {
           <span className="row-sub">{company.profit == null ? "—" : won(num(company.profit))}</span>
         </div>
       ))}
+      {profit && isRec(profit.fx_summary) && Array.isArray(profit.fx_summary.companies)
+        ? recs(profit.fx_summary.companies).map((company, index) => (
+            <div className="card finance-card" key={"fx-" + (str(company.company) || String(index))}>
+              <strong>{str(company.company) || "Kompaniya"} · FX</strong>
+              <span className="row-sub">{won(num(company.profit_krw))}</span>
+            </div>
+          ))
+        : null}
     </>
   );
 }

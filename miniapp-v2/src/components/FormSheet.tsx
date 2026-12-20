@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { lockBodyScroll } from "../bodyLock";
 import { devAuth } from "../env";
 import { useMainButton } from "./MainButton";
 import { Button } from "./ui";
@@ -44,8 +45,7 @@ export function FormSheet({
 
   useEffect(() => {
     if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockBodyScroll();
     dialog.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy) onClose();
@@ -53,7 +53,7 @@ export function FormSheet({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
+      unlock();
     };
   }, [open, busy, onClose]);
 

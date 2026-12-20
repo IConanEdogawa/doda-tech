@@ -545,6 +545,21 @@ def readable(w):
             s.row_dimensions[1].height = max(32, s.row_dimensions[1].height or 32)
 
 
+def stock_address_sheet(w, c):
+    """Export saved warehouse addresses. Read-only sheet; Excel write-back is unchanged."""
+    core.ensure_schema(c)
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='stock_addresses'").fetchone():
+        return
+    rows = [
+        [r["label"], r["address"], r["postcode"], r["note"]]
+        for r in c.execute("SELECT label,address,postcode,note FROM stock_addresses ORDER BY id")
+    ]
+    if "Ombor manzillari" in w.sheetnames:
+        del w["Ombor manzillari"]
+    s = w.create_sheet("Ombor manzillari")
+    table(s, 1, "Ombor manzillari", ["Nomi", "Manzil", "Indeks", "Izoh"], rows, widths=[24, 56, 12, 32])
+
+
 def build(old, pending=()):
     w = BASE_BUILD(old, pending)
     recolor(w)
@@ -555,6 +570,7 @@ def build(old, pending=()):
         ledger(w, c)
         extra_reports(w, c)
         owner_reports(w, c)
+        stock_address_sheet(w, c)
         s = w["Umumiy hisobot"]
         table(
             s,

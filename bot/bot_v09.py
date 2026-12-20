@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 import core
@@ -35,6 +36,27 @@ MENU = [
     ("🔔 Ogohlantirishlar", "admin"),
     ("⚙️ Sozlamalar", "admin"),
 ]
+
+
+def save_error_text(session, error):
+    """Plain Uzbek save failure. Never leak raw SQLite constraint text."""
+    if isinstance(error, sqlite3.IntegrityError):
+        raw = str(error)
+        if "orders.store" in raw and "orders.number" in raw:
+            data = (session or {}).get("data") or {}
+            store_name = data.get("store") or ""
+            number = data.get("order_id") or ""
+            try:
+                store_name = core.store(store_name) if store_name else store_name
+            except (ValueError, TypeError):
+                pass
+            with closing(core.conn()) as connection:
+                return core.duplicate_order_message(connection, store_name, number)
+        return "Ma’lumot takrorlangan yoki noto‘g‘ri. Qayta tekshirib saqlang."
+    text = str(error)
+    if "UNIQUE constraint" in text or "constraint failed" in text.lower():
+        return "Ma’lumot takrorlangan yoki noto‘g‘ri. Qayta tekshirib saqlang."
+    return text
 
 
 def sync_unified_workbook(path=None):
@@ -336,7 +358,7 @@ class Bot:
             return self.send(
                 u,
                 "⚠️ Saqlanmadi: "
-                + str(e)
+                + save_error_text(s, e)
                 + "\n/fix maydon | qiymat (masalan /fix recipient | AZI****). /fix items | JSON ham mumkin. Keyin qayta tekshirish; AI qayta chaqirilmaydi.",
                 [[RECHECK, RESET], [BACK]],
             )

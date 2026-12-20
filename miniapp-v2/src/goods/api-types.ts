@@ -24,6 +24,11 @@ export type PickupItem = {
   phone: string;
   postcode: string;
   can_pick?: boolean;
+  map_query?: string;
+  map_naver?: string;
+  map_kakao?: string;
+  matched_address?: string;
+  matched_label?: string;
 };
 
 export type StockItem = {
@@ -146,7 +151,7 @@ export function searchHaystack(section: GoodsSection, item: unknown): string {
     return typeof raw === "string" ? raw : typeof raw === "number" ? String(raw) : "";
   };
   const fields: Record<GoodsSection, string[]> = {
-    pending: ["model", "number", "company_name", "company", "store", "recipient"],
+    pending: ["model", "number", "company_name", "company", "store", "recipient", "address", "matched_address"],
     stock: ["model", "number", "company_name", "company", "cpu", "gpu", "ram", "ssd", "display", "os", "color"],
     orders: ["model", "number", "company_name", "company", "store", "cpu", "gpu", "ram", "ssd", "display", "os", "color"],
     history: ["model", "number", "company_name", "company", "worker"],

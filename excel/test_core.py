@@ -74,9 +74,11 @@ class Tests(unittest.TestCase):
     def test_duplicate_rollback(self):
         with core.tx() as c:
             self.order(c)
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(ValueError) as caught:
             with core.tx() as c:
                 self.order(c)
+        self.assertIn("allaqachon saqlangan", str(caught.exception))
+        self.assertNotIn("UNIQUE constraint", str(caught.exception))
         with core.tx() as c:
             self.assertEqual(core.status(c, self.g)["balance"], 7000000)
 
