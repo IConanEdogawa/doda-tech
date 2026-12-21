@@ -117,7 +117,7 @@ export function FinancePage() {
       {active === "expenses" || active === "profit" ? <PeriodPicker period={period} onChange={setPeriod} /> : null}
       {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={refresh} /> : (
         <>
-          {active === "banks" ? <BanksView data={data} session={session} refresh={refresh} /> : null}
+          {active === "banks" ? <BanksView data={data} session={session} refresh={refresh} summary={owner ? summary : null} /> : null}
           {active === "expenses" ? <ExpensesView data={data} session={session} period={period} refresh={refresh} /> : null}
           {active === "companies" && owner ? <CompaniesView data={data} session={session} refresh={refresh} /> : null}
           {active === "profit" ? <ProfitView data={data} /> : null}
@@ -283,7 +283,7 @@ const SOURCE_OPTIONS = [
   { value: "company", label: "Kompaniya to‘lagan" },
 ];
 
-function BanksView({ data, session, refresh }: { data: ViewData; session: Session; refresh: () => void }) {
+function BanksView({ data, session, refresh, summary }: { data: ViewData; session: Session; refresh: () => void; summary: ViewData | null }) {
   const banks = Array.isArray(data.banks) ? recs(data.banks) : [];
   const customers = Array.isArray(data.customers) ? recs(data.customers) : [];
   const owner = isOwner(session);
@@ -372,8 +372,34 @@ function BanksView({ data, session, refresh }: { data: ViewData; session: Sessio
   }, [params, banks.length]);
 
   const withLimit = banks.filter((bank) => bank.limit_krw != null || bank.available != null);
+  const companyRows = summary && isRec(summary.companies) ? recs(summary.companies.companies) : [];
+  const profitRows = summary && isRec(summary.profit) ? recs(summary.profit.companies) : [];
+  const inScope = (name: string) => company === ALL || name === company;
+  const scopedCompanies = companyRows.filter((item) => inScope(str(item.name)));
+  const scopedProfit = profitRows.filter((item) => inScope(str(item.name)));
+  const profitKnown = scopedProfit.some((item) => item.profit != null);
+  const creditBanks = shown.filter((bank) => str(bank.kind) === "credit");
+  const debitBanks = shown.filter((bank) => str(bank.kind) !== "credit");
   return (
     <>
+      <CompanyChips names={names} value={company} onChange={setCompany} />
+      <div className="card finance-card finance-company-figures">
+        <strong>{company === ALL ? "Barcha kompaniyalar" : company}</strong>
+        <dl className="goods-facts">
+          {summary ? (
+            <div className="goods-fact"><dt>Foyda</dt><dd>{profitKnown ? won(scopedProfit.reduce((sum, item) => sum + num(item.profit), 0)) : "—"}</dd></div>
+          ) : null}
+          {summary && companyRows.length > 0 ? (
+            <div className="goods-fact"><dt>Kompaniyaga qarz</dt><dd>{won(scopedCompanies.reduce((sum, item) => sum + num(item.debt), 0))}</dd></div>
+          ) : null}
+          <div className="goods-fact"><dt>Karta limiti</dt><dd>{won(creditBanks.reduce((sum, bank) => sum + num(bank.limit_krw), 0))}</dd></div>
+          <div className="goods-fact"><dt>Bo‘sh limit</dt><dd>{won(creditBanks.reduce((sum, bank) => sum + num(bank.available), 0))}</dd></div>
+          <div className="goods-fact"><dt>Pul (debet)</dt><dd>{won(debitBanks.reduce((sum, bank) => sum + num(bank.balance), 0))}</dd></div>
+          {summary && companyRows.length > 0 ? (
+            <div className="goods-fact"><dt>Xarid hajmi</dt><dd>{won(scopedCompanies.reduce((sum, item) => sum + num(item.gross) - num(item.refund), 0))}</dd></div>
+          ) : null}
+        </dl>
+      </div>
       <div className="finance-summary finance-summary-single">
         {customers.length > 0 || owner ? (
           <div className="card finance-summary-card">
@@ -404,7 +430,6 @@ function BanksView({ data, session, refresh }: { data: ViewData; session: Sessio
           })}
         </div>
       ) : null}
-      <CompanyChips names={names} value={company} onChange={setCompany} />
       {canEdit ? (
         <div className="goods-actions">
           {companyOptions.length > 0 ? <Button onClick={openBank}>+ Bank</Button> : null}

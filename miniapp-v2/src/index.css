@@ -2534,3 +2534,7 @@ select.input {
     max-width: 640px;
   }
 }
+
+.receipt-sheet { display: flex; flex-direction: column; gap: 10px; }
+.receipt-image { width: 100%; max-width: 430px; align-self: center; border-radius: 16px; }
+.address-block { display: flex; flex-direction: column; gap: 2px; }

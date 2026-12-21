@@ -37,7 +37,6 @@ export function HomePage() {
   const [profit, setProfit] = useState<number | null>(null);
   const [shopProfit, setShopProfit] = useState<number | null>(null);
   const [customers, setCustomers] = useState<Rec[] | null>(null);
-  const [banks, setBanks] = useState<Rec[] | null>(null);
   const [recent, setRecent] = useState<Recent[]>([]);
   const [staffCards, setStaffCards] = useState<{ label: string; value: string; to: string }[] | null>(null);
   const [companyStats, setCompanyStats] = useState<{ purchases: number; orders: number; stock: number; pending: number } | null>(null);
@@ -76,7 +75,6 @@ export function HomePage() {
       const customerList = Array.isArray(customerData) ? recs(customerData) : null;
       const bankList = Array.isArray(bankData) ? recs(bankData) : null;
       setCustomers(customerList);
-      setBanks(bankList);
       const source = isRec(homeData) ? homeData.companies : isRec(staffHome) ? staffHome.companies : null;
       setCompanies(recs(source).map((item) => ({ id: idText(item.id), name: str(item.name) })).filter((item) => item.name));
 
@@ -221,29 +219,6 @@ export function HomePage() {
   const allowed = new Set(items.map((item) => item.id));
   const search = items.find((item) => item.id === "search");
   const debt = customers ? customers.reduce((sum, customer) => sum + Math.max(0, num(customer.balance)), 0) : null;
-  const cardRows = banks
-    ? banks.flatMap((bank, bankIndex) => {
-        if (bank.kind !== "credit") return [];
-        const cards = recs(bank.cards);
-        if (cards.length === 0) {
-          return [{
-            key: "bank-" + (idText(bank.id) || String(bankIndex)),
-            title: str(bank.bank) || "Bank",
-            sub: str(bank.company_name) || str(bank.company),
-            limit: num(bank.limit_krw),
-            available: num(bank.available),
-          }];
-        }
-        return cards.map((card, cardIndex) => ({
-          key: "card-" + (idText(card.id) || `${bankIndex}-${cardIndex}`),
-          title: `${str(card.prefix)}•••• ${str(card.suffix)}`.trim() || str(bank.bank) || "Karta",
-          sub: [str(card.holder), str(bank.bank), str(bank.company_name) || str(bank.company)].filter(Boolean).join(" · "),
-          limit: num(card.limit_krw ?? bank.limit_krw),
-          available: num(card.available ?? bank.available),
-        }));
-      })
-    : [];
-  const hasCardLimit = cardRows.length > 0;
 
   const shortcuts: { label: string; icon: GlyphName; tone: string; to: string; show: boolean }[] = [
     { label: "Kartalar", icon: "CreditCard", tone: "blue", to: "/moliya/banks", show: canBanks },
@@ -391,23 +366,6 @@ export function HomePage() {
             <span className="kpi-label">Mijozlar qarzi</span>
             <strong>{usd(debt)}</strong>
           </button>
-        </div>
-      ) : null}
-      {allowed.has("card-limit") && hasCardLimit ? (
-        <div className="card-limit-list">
-          <div className="block-head"><h2 className="block-title small">Kartalar limiti</h2></div>
-          {cardRows.map((card) => (
-            <button type="button" className="card card-limit-row" key={card.key} onClick={() => navigate("/moliya/banks")}>
-              <span>
-                <strong>{card.title}</strong>
-                {card.sub ? <span className="row-sub">{card.sub}</span> : null}
-              </span>
-              <span className="card-limit-nums">
-                <span className="row-sub">Limit {won(card.limit)}</span>
-                <strong>Bo‘sh {won(card.available)}</strong>
-              </span>
-            </button>
-          ))}
         </div>
       ) : null}
 

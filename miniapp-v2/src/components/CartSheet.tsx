@@ -7,6 +7,7 @@ import { messageOf, usd, won } from "../format";
 import { companyName, paramsOf, type StockItem } from "../goods/api-types";
 import { DeviceIconBadge, Glyph } from "./Glyph";
 import { SearchBar } from "./SearchBar";
+import { ReceiptSheet } from "./ReceiptSheet";
 import { Button } from "./ui";
 
 type CustomerOption = {
@@ -53,9 +54,10 @@ export function CartSheet({
   stock: StockItem[];
   showCost: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (batchId?: number) => void;
 }) {
   const [step, setStep] = useState<Step>("customer");
+  const [receiptBatch, setReceiptBatch] = useState<number | null>(null);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [loadingCustomers, setLoadingCustomers] = useState(false);
   const [customerQuery, setCustomerQuery] = useState("");
@@ -190,6 +192,9 @@ export function CartSheet({
     return lockBodyScroll();
   }, [open]);
 
+  if (receiptBatch != null) {
+    return <ReceiptSheet target={{ batch: receiptBatch }} onClose={() => { setReceiptBatch(null); onClose(); }} />;
+  }
   if (!open) return null;
 
   const pickCustomer = (name: string) => {
@@ -287,7 +292,7 @@ export function CartSheet({
         qty: entry.qty,
         unit_price_usd: entry.unitPriceUsd.trim(),
       }));
-      await runAction(
+      const saved = await runAction<{ id?: number }>(
         "ombor_cart_sell",
         [
           selectedCustomer.trim(),
@@ -303,8 +308,10 @@ export function CartSheet({
         ],
         requestId,
       );
-      onSuccess();
-      onClose();
+      const batchId = saved && typeof saved.id === "number" ? saved.id : undefined;
+      onSuccess(batchId);
+      if (batchId) setReceiptBatch(batchId);
+      else onClose();
     } catch (err: unknown) {
       setError(messageOf(err));
     } finally {
