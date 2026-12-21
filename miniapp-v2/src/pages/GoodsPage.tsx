@@ -259,7 +259,7 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
           showCost={prices}
           onClose={() => setCartOpen(false)}
           onSuccess={() => {
-            showToast("✓ Sotuv ochildi");
+            showToast("✓ Sotuv saqlandi");
             setReload((value) => value + 1);
           }}
         />
@@ -293,6 +293,8 @@ function SectionCard({
         >
           <AddressLinks
             address={pickup.address}
+            recipient={pickup.recipient}
+            phone={pickup.phone}
             matchedAddress={pickup.matched_address}
             matchedLabel={pickup.matched_label}
             naver={pickup.map_naver}
@@ -372,6 +374,8 @@ function PendingPickupCard({ pickup }: { pickup: PickupItem }) {
       >
         <AddressLinks
           address={pickup.address}
+          recipient={pickup.recipient}
+          phone={pickup.phone}
           matchedAddress={pickup.matched_address}
           matchedLabel={pickup.matched_label}
           naver={pickup.map_naver}

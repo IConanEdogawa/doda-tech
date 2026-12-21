@@ -22,6 +22,7 @@ import finance_admin
 import operations
 import receipt_png
 import release
+import sale_receipt
 import sales_admin
 import shop_credit
 import stock_addresses
@@ -1322,6 +1323,23 @@ class Handler(BaseHTTPRequestHandler):
             return {"pages": receipt_png.send_to_admin(TOKEN, user["id"], statement)}
         return {**statement, "digest": digest}
 
+    def _sale_receipt(self, payload, user, role):
+        import base64
+
+        with self._readonly() as connection:
+            if role == "business" and not operations.all_business(connection, user["id"]):
+                raise PermissionError("Ruxsat o‘zgargan.")
+            if role == "sales_delegate":
+                operations.global_right(connection, user["id"], "sales_manage")
+            receipt = sale_receipt.receipt_data(connection, payload.get("batch"), payload.get("sale"))
+        blob = sale_receipt.render(receipt)
+        if self.path.endswith("_send"):
+            if not TOKEN:
+                raise ValueError("Bot sozlanmagan.")
+            sale_receipt.send_photo(TOKEN, user["id"], blob, "DODA TECH · Chek #" + receipt["number"])
+            return {"sent": True}
+        return {"png": base64.b64encode(blob).decode(), "number": receipt["number"]}
+
     def _analytics_search(self, payload, user, role):
         with self._readonly() as connection:
             return worker_access.search(connection, user["id"], ADMIN, payload.get("filters"))
@@ -1362,6 +1380,8 @@ class Handler(BaseHTTPRequestHandler):
     def _route_post(self, payload, user, role, full):
         path = self.path
         check_paths = ("/api/customer_check", "/api/customer_check_send")
+        if path in ("/api/sale_receipt", "/api/sale_receipt_send"):
+            check_paths = check_paths + (path,)
         if path == "/api/access":
             return {"role": "business" if full else role, "uid": user["id"]}
         if path == "/api/bootstrap":
@@ -1389,6 +1409,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/analytics_staff": self._analytics_staff,
             "/api/customer_check": self._customer_check,
             "/api/customer_check_send": self._customer_check,
+            "/api/sale_receipt": self._sale_receipt,
+            "/api/sale_receipt_send": self._sale_receipt,
             "/api/analytics": self._analytics_search,
             "/api/view": self._admin_view,
         }
@@ -1410,6 +1432,8 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/action",
                 "/api/customer_check",
                 "/api/customer_check_send",
+                "/api/sale_receipt",
+                "/api/sale_receipt_send",
                 "/api/analytics",
                 "/api/access",
                 "/api/bootstrap",

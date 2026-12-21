@@ -7,6 +7,7 @@ import { lockBodyScroll } from "../bodyLock";
 import { action as runAction, api, newRequestId } from "../api";
 import { DeviceIconBadge, Glyph } from "../components/Glyph";
 import { PageHead } from "../components/PageHead";
+import { ReceiptButton } from "../components/ReceiptSheet";
 import { idText, isRec, num, recs, str, type Rec } from "../components/SheetForm";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { Button } from "../components/ui";
@@ -164,7 +165,10 @@ export function CustomerPage() {
   const balance = customer.balance != null ? num(customer.balance) : statement ? num(statement.closing) : 0;
   const goods = recs(customer.goods);
   const payments = recs(customer.payments);
-  const fifoItems = recs(customer.fifo_items);
+  // Display only: newest sale first. FIFO repayment order on the server is unchanged.
+  const newestFirst = (a: Rec, b: Rec) => str(b.dt).localeCompare(str(a.dt)) || num(b.sale_id ?? b.sale ?? b.id) - num(a.sale_id ?? a.sale ?? a.id);
+  const fifoItems = [...recs(customer.fifo_items)].sort(newestFirst);
+  const goodsSorted = [...recs(customer.goods)].sort(newestFirst);
 
   return (
     <section className="section">
@@ -212,6 +216,9 @@ export function CustomerPage() {
                     <span>To‘langan: {usd(paid)} / {usd(total)}</span>
                     <strong>{rem > 0 ? `Qoldiq: ${usd(rem)}` : "Yopilgan"}</strong>
                   </div>
+                  <div className="goods-actions">
+                    <ReceiptButton target={{ sale: idText(item.sale_id) }} />
+                  </div>
                 </div>
               );
             })}
@@ -227,10 +234,13 @@ export function CustomerPage() {
       {goods.length || payments.length ? (
         <details className="card sales-card">
           <summary>Barcha harakatlar</summary>
-          {goods.map((item, index) => (
+          {goodsSorted.map((item, index) => (
             <div key={"g" + index} className="sales-line">
               <span>{str(item.model)} · {num(item.qty)} dona · {usd(num(item.total))}</span>
               <span className="row-sub">{formatDate(item.dt)} · {usd(num(item.price))} / dona{str(item.specs) ? " · " + str(item.specs) : ""}</span>
+              {item.sale != null && num(item.qty) > 0 ? (
+                <div className="goods-actions"><ReceiptButton target={{ sale: idText(item.sale) }} /></div>
+              ) : null}
             </div>
           ))}
           {payments.map((item, index) => (
