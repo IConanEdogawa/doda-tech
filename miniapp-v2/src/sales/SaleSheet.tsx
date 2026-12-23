@@ -20,13 +20,12 @@ function autoPrice(lot: Rec, line: Line, rate: number): number {
   return Math.round((num(lot.cost) / qty / rate + weight * tariff) * 100) / 100;
 }
 
-/**
- * Structured replacement for the manual JSON field. Builds the same args as the old app:
- * [name, date, JSON [[lot id, qty, weight kg, cargo $/kg, auto price $, agreed price $], ...], rate].
- */
+const NEW_CUSTOMER = "__new__";
+
 export function SaleSheet({
   open,
   stock,
+  customers,
   busy,
   error,
   onClose,
@@ -34,11 +33,14 @@ export function SaleSheet({
 }: {
   open: boolean;
   stock: Rec[];
+  customers: Rec[];
   busy: boolean;
   error: string | null;
   onClose: () => void;
   onSubmit: (args: unknown[]) => void;
 }) {
+  const hasCustomers = customers.length > 0;
+  const [selectedCustomer, setSelectedCustomer] = useState(hasCustomers ? "" : NEW_CUSTOMER);
   const [name, setName] = useState("");
   const [date, setDate] = useState(today());
   const [rate, setRate] = useState("");
@@ -46,6 +48,8 @@ export function SaleSheet({
   const [lines, setLines] = useState<Line[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
   const rateNumber = Number(rate);
+
+  const isCreatingNew = !hasCustomers || selectedCustomer === NEW_CUSTOMER;
 
   const update = (index: number, patch: Partial<Line>) =>
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
@@ -64,7 +68,8 @@ export function SaleSheet({
   const total = lines.reduce((sum, line) => sum + (Number(line.qty) || 0) * Math.round((Number(priceOf(line)) || 0) * 100), 0);
 
   const submit = () => {
-    if (!name.trim()) return setLocalError("Mijoz nomini kiriting.");
+    const finalName = isCreatingNew ? name.trim() : selectedCustomer.trim();
+    if (!finalName) return setLocalError(isCreatingNew ? "Yangi mijoz nomini kiriting." : "Mijozni tanlang yoki yangisini yarating.");
     if (!date) return setLocalError("Sanani kiriting.");
     if (!(rateNumber > 0)) return setLocalError("Kursni kiriting.");
     if (!lines.length) return setLocalError("Mahsulot tanlang.");
@@ -81,17 +86,53 @@ export function SaleSheet({
       items.push([idText(line.lot.id), String(qty), line.weight.trim(), line.tariff.trim(), offer ? offer.toFixed(2) : price, price]);
     }
     setLocalError(null);
-    onSubmit([name.trim(), date, JSON.stringify(items), rate.trim()]);
+    onSubmit([finalName, date, JSON.stringify(items), rate.trim()]);
   };
 
   const free = stock.filter((item) => !lines.some((line) => line.lot.id === item.id));
 
   return (
     <FormSheet open={open} title="Yangi mijoz / sotuv" submitLabel="Sotuvni tasdiqlash" busy={busy} onClose={onClose} onSubmit={submit}>
-      <label className="field">
-        <span className="field-label">Mijoz nomi</span>
-        <input className="input" value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
+      {hasCustomers ? (
+        <label className="field">
+          <span className="field-label">Mijoz</span>
+          <select
+            className="input"
+            value={selectedCustomer}
+            onChange={(event) => {
+              setSelectedCustomer(event.target.value);
+              setLocalError(null);
+            }}
+          >
+            <option value="">Mijozni tanlang…</option>
+            {customers.map((customer, index) => {
+              const customerName = str(customer.name);
+              if (!customerName) return null;
+              return (
+                <option key={idText(customer.id) || customerName || String(index)} value={customerName}>
+                  {customerName}
+                </option>
+              );
+            })}
+            <option value={NEW_CUSTOMER}>+ Yangi mijoz yaratish</option>
+          </select>
+        </label>
+      ) : (
+        <p className="sheet-hint">Hozircha mijozlar yo‘q. Quyida yangi mijoz yarating.</p>
+      )}
+
+      {isCreatingNew ? (
+        <label className="field">
+          <span className="field-label">Yangi mijoz nomi</span>
+          <input
+            className="input"
+            value={name}
+            placeholder="Masalan: Sardor"
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+      ) : null}
+
       <label className="field">
         <span className="field-label">Sotuv sanasi</span>
         <input className="input" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
