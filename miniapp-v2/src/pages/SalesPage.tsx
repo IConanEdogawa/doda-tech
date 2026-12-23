@@ -167,7 +167,17 @@ function CustomersView({ data, navigate, canManage }: { data: unknown; navigate:
             );
           })}
       </ul>
-      {open ? <SaleSheet open={open} stock={stock} busy={busy} error={error} onClose={() => setOpen(false)} onSubmit={(args) => void submit(args)} /> : null}
+      {open ? (
+  <SaleSheet
+    open={open}
+    stock={stock}
+    customers={customers}
+    busy={busy}
+    error={error}
+    onClose={() => setOpen(false)}
+    onSubmit={(args) => void submit(args)}
+  />
+) : null}
     </>
   );
 }
