@@ -529,7 +529,11 @@ class Bot:
             "SELECT COUNT(*),COALESCE(SUM(charge),0) FROM orders WHERE substr(dt,1,10) BETWEEN ? AND ? AND historical=0",
             (start, end),
         )
-        s = core.one(c, "SELECT COALESCE(SUM(qty*usd_cents),0) FROM sales WHERE dt BETWEEN ? AND ?", (start, end))[0]
+        s = core.one(
+            c,
+            "SELECT COALESCE(SUM(" + core.sale_amount_sql(c, "qty") + "),0) FROM sales s WHERE dt BETWEEN ? AND ?",
+            (start, end),
+        )[0]
         e = core.one(c, "SELECT COALESCE(SUM(amount),0) FROM expenses WHERE dt BETWEEN ? AND ?", (start, end))[0]
         return f"{start} — {end}\nXarid {p[0]} ta: {core.won(p[1])}\nBrutto sotuv {core.usd(s)}\nXarajat {core.won(e)}\nOmborda {sum(x['available'] for x in core.inventory(c))} dona"
 

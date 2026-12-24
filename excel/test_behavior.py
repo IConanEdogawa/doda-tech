@@ -49,7 +49,10 @@ class ExcelBehavior(unittest.TestCase):
         self.assertEqual(str(caught.exception), "USD narx xato.")
 
     def test_history_without_legacy_file(self):
-        with patch.object(analytics, "LEGACY", pathlib.Path(self.tmp.name) / "missing.json"):
+        with (
+            patch.object(analytics, "LEGACY", pathlib.Path(self.tmp.name) / "missing.json"),
+            patch.object(analytics, "SHEET2", pathlib.Path(self.tmp.name) / "missing2.json"),
+        ):
             with core.tx() as conn:
                 self.assertEqual(list(analytics.history(conn)), [])
 

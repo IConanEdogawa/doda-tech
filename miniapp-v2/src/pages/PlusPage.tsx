@@ -14,7 +14,7 @@ export function PlusPage() {
   const actions: { key: string; title: string; sub: string; icon: GlyphName; to: string; show: boolean }[] = [
     { key: "buy", title: "Yangi xarid", sub: "Chekdan ma’lumot olish", icon: "ScanText", to: "/chek", show: owner },
     { key: "pick", title: "Omborga qabul", sub: "Yetib kelgan yukni olindi qilish", icon: "PackageCheck", to: "/tovarlar/pending", show: owner || rights.includes("pickup") || rights.includes("pick") },
-    { key: "sale", title: "Yangi sotuv", sub: "Mijozga eksport sotuvi", icon: "PlaneTakeoff", to: "/savdo/customers?open=sale", show: owner || rights.includes("sales_manage") },
+    { key: "sale", title: "Yangi sotuv", sub: "Mijozga eksport sotuvi", icon: "PlaneTakeoff", to: "/tovarlar/stock?sell=1", show: owner || rights.includes("sales_manage") },
     { key: "pay", title: "Mijoz to‘lovi", sub: "Mijozdan to‘lov qabul qilish", icon: "CircleDollarSign", to: "/savdo/customers?open=pay", show: owner || rights.includes("sales_manage") },
     { key: "shop", title: "Do‘kon", sub: "Do‘kon sotuvi va xarajatlari", icon: "Store", to: "/savdo/shop", show: owner || session.role === "manager" || rights.includes("shop_manage") },
     { key: "expense", title: "Xarajat kiritish", sub: "Xarajat summasi va izohi", icon: "ReceiptText", to: "/moliya/expenses?open=expense", show: owner || rights.includes("expense_add") },

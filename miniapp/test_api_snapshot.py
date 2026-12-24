@@ -313,6 +313,7 @@ class ApiSnapshot(unittest.TestCase):
                 "card",
                 "company",
                 "companypay",
+                "customer_add",
                 "customer_debt_pay",
                 "customer_v2_create",
                 "customer_v2_pay",
@@ -360,6 +361,7 @@ class ApiSnapshot(unittest.TestCase):
             dict(sorted(miniapp.EXTRA.items())),
             {
                 "customer_debt_pay": 6,
+                "customer_add": 1,
                 "customer_v2_create": 4,
                 "customer_v2_pay": 6,
                 "edit_bank": 4,
@@ -436,6 +438,7 @@ class ApiSnapshot(unittest.TestCase):
                 "customer_v2_pay",
                 "ombor_cart_sell",
                 "customer_debt_pay",
+                "customer_add",
                 "export_create",
                 "export_receipt",
                 "export_exchange",

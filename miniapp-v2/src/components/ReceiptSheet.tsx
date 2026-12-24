@@ -32,6 +32,7 @@ export function ReceiptSheet({ target, onClose }: { target: ReceiptRef; onClose:
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [excelBusy, setExcelBusy] = useState(false);
 
   useEffect(() => lockBodyScroll(), []);
 
@@ -57,6 +58,43 @@ export function ReceiptSheet({ target, onClose }: { target: ReceiptRef; onClose:
     }
   };
 
+  // Excel receipt: sent to the user's own bot chat, where it can be opened or forwarded.
+  const sendExcel = async () => {
+    setExcelBusy(true);
+    setNote(null);
+    try {
+      await api("sale_receipt_send", { ...body(target), format: "xlsx" });
+      setNote("✓ Excel chek botga yuborildi. Uni ochishingiz yoki mijozga yuborishingiz mumkin.");
+    } catch (err: unknown) {
+      setNote(messageOf(err));
+    } finally {
+      setExcelBusy(false);
+    }
+  };
+
+  const downloadExcel = async () => {
+    setExcelBusy(true);
+    setNote(null);
+    try {
+      const data = await api<{ xlsx: string; number: string }>("sale_receipt", { ...body(target), format: "xlsx" });
+      const bytes = Uint8Array.from(atob(data.xlsx), (ch) => ch.charCodeAt(0));
+      const url = URL.createObjectURL(
+        new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "DODA-chek-" + data.number + ".xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err: unknown) {
+      setNote(messageOf(err));
+    } finally {
+      setExcelBusy(false);
+    }
+  };
+
   return createPortal(
     <div className="sheet-root">
       <div className="sheet-backdrop" onClick={onClose} />
@@ -68,6 +106,8 @@ export function ReceiptSheet({ target, onClose }: { target: ReceiptRef; onClose:
         {note ? <span className="row-sub">{note}</span> : null}
         <div className="goods-actions">
           <Button onClick={() => void send()} disabled={sending || !src}>Botga yuborish</Button>
+          <Button variant="tinted" onClick={() => void sendExcel()} disabled={excelBusy}>Excel chekni botga yuborish</Button>
+          <Button variant="tinted" onClick={() => void downloadExcel()} disabled={excelBusy}>Excel yuklab olish</Button>
           <Button variant="tinted" onClick={onClose}>Yopish</Button>
         </div>
       </div>

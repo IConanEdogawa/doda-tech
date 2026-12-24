@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Navigate, useNavigate, useParams, type NavigateFunction } from "react-router-dom";
+import { Navigate, useNavigate, useParams, useSearchParams, type NavigateFunction } from "react-router-dom";
 
 import { action as runAction, api, newRequestId } from "../api";
 import { featuresFor, type Feature } from "../catalog";
@@ -115,7 +115,14 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
   const [company, setCompany] = useState<string>(() => readStored(COMPANY_STORAGE_KEY) ?? ALL_COMPANIES);
   const [data, setData] = useState<unknown[] | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Sale started from a customer page or "Yangi sotuv": open the warehouse sale (customer preset if given).
+  const sellRequested = searchParams.get("sell") === "1";
+  const presetCustomer = sellRequested ? (searchParams.get("customer") ?? "").trim() : "";
   const canSell = owner || session.rights.includes("sales_manage");
+  useEffect(() => {
+    if (section === "stock" && sellRequested && canSell && data && data.length > 0) setCartOpen(true);
+  }, [section, sellRequested, canSell, data]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -255,9 +262,13 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
       {section === "stock" && canSell ? (
         <CartSheet
           open={cartOpen}
+          presetCustomer={presetCustomer || undefined}
           stock={(data ?? []) as StockItem[]}
           showCost={prices}
-          onClose={() => setCartOpen(false)}
+          onClose={() => {
+            setCartOpen(false);
+            if (sellRequested) setSearchParams({}, { replace: true });
+          }}
           onSuccess={() => {
             showToast("✓ Sotuv saqlandi");
             setReload((value) => value + 1);

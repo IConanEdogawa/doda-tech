@@ -389,6 +389,7 @@ SALES_COMMANDS = {
     "customer_v2_create",
     "customer_v2_pay",
     "ombor_cart_sell",
+    "customer_add",
     "customer_debt_pay",
     "export_create",
     "export_receipt",
@@ -524,7 +525,14 @@ def month_rows(c):
         "refund",
     )
     join = " FROM sales s JOIN allocations a ON a.sale=s.id JOIN lots l ON l.id=a.lot JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id "
-    put("SELECT b.company,substr(s.dt,1,7),SUM(s.usd_cents*(a.qty-a.returned))" + join + "GROUP BY 1,2", "sale")
+    put(
+        "SELECT b.company,substr(s.dt,1,7),SUM("
+        + core.sale_amount_sql(c, "a.qty-a.returned")
+        + ")"
+        + join
+        + "GROUP BY 1,2",
+        "sale",
+    )
     put("SELECT b.company,substr(s.dt,1,7),SUM(a.qty-a.returned)" + join + "GROUP BY 1,2", "qty")
     put("SELECT company,substr(dt,1,7),SUM(amount) FROM expenses GROUP BY 1,2", "expense")
     put("SELECT company,substr(dt,1,7),SUM(amount) FROM expenses WHERE source='personal' GROUP BY 1,2", "personal")

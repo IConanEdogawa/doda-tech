@@ -12,7 +12,6 @@ import { Button } from "../components/ui";
 import { messageOf, usd } from "../format";
 import { matchesQuery } from "../goods/api-types";
 import { ExportView } from "../sales/ExportView";
-import { SaleSheet } from "../sales/SaleSheet";
 import { ShopView } from "../sales/ShopView";
 import { useSession } from "../session";
 import "../sales.css";
@@ -93,39 +92,34 @@ export function SalesPage() {
 function CustomersView({ data, navigate, canManage }: { data: unknown; navigate: (to: string) => void; canManage: boolean }) {
   const record = isRec(data) ? data : {};
   const customers = Array.isArray(data) ? recs(data) : recs(record.customers);
-  const stock = recs(record.stock);
   const [query, setQuery] = useState("");
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(false);
   const wantsPay = params.get("open") === "pay";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ids, setIds] = useState<{ id: string; key: string }>({ id: "", key: "" });
   const totalDebt = customers.reduce((sum, customer) => sum + Math.max(0, num(customer.balance)), 0);
   const manage = canManage && record.can_manage !== false;
   useEffect(() => {
-    if (params.get("open") === "sale" && manage && stock.length) {
-      openForm();
-      setParams({}, { replace: true });
-    }
+    if (params.get("open") === "sale") setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, stock.length, manage]);
+  }, [params]);
   const openForm = () => {
-    setIds({ id: newRequestId(), key: "" });
     setError(null);
     setOpen(true);
   };
-  const submit = async (args: unknown[]) => {
-    const key = JSON.stringify(args);
-    const requestId = ids.key && ids.key !== key ? newRequestId() : ids.id;
-    setIds({ id: requestId, key });
+  const submit = async (raw: string) => {
+    const name = raw.trim();
+    if (!name) {
+      setError("Mijoz ismini kiriting.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      // [name, date, JSON lines, rate] — see customer_v2.create
-      await runAction("customer_v2_create", args, requestId);
+      await runAction("customer_add", [name], newRequestId());
       setOpen(false);
-      showToast("✓ Sotuv saqlandi");
+      showToast("✓ Mijoz qo‘shildi");
       window.location.reload();
     } catch (actionError: unknown) {
       setError(messageOf(actionError));
@@ -139,9 +133,9 @@ function CustomersView({ data, navigate, canManage }: { data: unknown; navigate:
       <SearchBar value={query} onChange={setQuery} placeholder="Mijoz ismini izlang…" />
       {wantsPay ? <p className="note">To‘lov kiritish uchun mijozni tanlang.</p> : null}
       {manage ? (
-        stock.length ? <Button onClick={openForm}>+ Yangi mijoz / sotuv</Button> : <p className="row-sub">Yangi sotuv uchun omborda mahsulot bo‘lishi kerak.</p>
+        <Button onClick={openForm}>+ Yangi mijoz</Button>
       ) : null}
-      {customers.length === 0 ? <EmptyState title="Mijoz birinchi sotuvda yaratiladi." /> : null}
+      {customers.length === 0 ? <EmptyState title="Hozircha mijozlar yo‘q." /> : null}
       <ul className="list sales-list">
         {customers
           .filter((customer) => matchesQuery(str(customer.name), query))
@@ -168,16 +162,19 @@ function CustomersView({ data, navigate, canManage }: { data: unknown; navigate:
           })}
       </ul>
       {open ? (
-  <SaleSheet
-    open={open}
-    stock={stock}
-    customers={customers}
-    busy={busy}
-    error={error}
-    onClose={() => setOpen(false)}
-    onSubmit={(args) => void submit(args)}
-  />
-) : null}
+        <ActionSheet
+          open={open}
+          title="Yangi mijoz"
+          submitLabel="Qo‘shish"
+          fields={[{ name: "name", label: "Mijoz ismi" }]}
+          busy={busy}
+          error={error}
+          onClose={() => setOpen(false)}
+          onSubmit={(values) => {
+            void submit(values.name ?? "");
+          }}
+        />
+      ) : null}
     </>
   );
 }

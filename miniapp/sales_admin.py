@@ -68,6 +68,11 @@ def edit_sale(c, args):
         c.execute("UPDATE allocations SET qty=? WHERE id=?", (q, a[0]["id"]))
         c.execute("UPDATE export_lines SET qty=?,unit_cost=? WHERE sale=?", (q, cost, s["id"]))
     c.execute("UPDATE sales SET qty=?,usd_cents=? WHERE id=?", (q, p, s["id"]))
+    # An agreed-total line keeps its exact amount; once qty or unit price is corrected, the edit must win.
+    if (q != s["qty"] or p != s["usd_cents"]) and c.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_line_amounts'"
+    ).fetchone():
+        c.execute("DELETE FROM sale_line_amounts WHERE sale=?", (s["id"],))
     return s["id"], {
         "reason": note,
         "before": {"qty": s["qty"], "price": s["usd_cents"], "cost": e["unit_cost"]},

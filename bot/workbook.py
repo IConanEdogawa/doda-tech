@@ -292,7 +292,7 @@ def refresh(w):
                     r["qty"] - r["returned"],
                     r["usd_cents"] / 100,
                     r["cost"] / r["lot_qty"],
-                    (r["qty"] - r["returned"]) * r["usd_cents"] / 100,
+                    core.line_amount(c, r["id"], r["qty"] - r["returned"], r["qty"], r["usd_cents"]) / 100,
                     r["company"],
                     r["returned"],
                 )

@@ -176,7 +176,7 @@ def history(c, k):
         x = dict(r)
         x["active_qty"] += x["approved_qty"]
         if x["active_qty"]:
-            x["total"] = x["active_qty"] * x["usd_cents"]
+            x["total"] = core.line_amount(c, x["id"], x["active_qty"], x["active_qty"], x["usd_cents"])
             goods.append({**public_line(x), "dt": x["dt"], "sale": x["id"]})
         if x["approved_qty"]:
             for z in core.rows(c, "SELECT qty,dt FROM approved_returns WHERE sale=? ORDER BY dt,id", (x["id"],)):
@@ -184,7 +184,7 @@ def history(c, k):
                     **x,
                     "model": "Qaytarildi: " + x["model"],
                     "active_qty": -z["qty"],
-                    "total": -z["qty"] * x["usd_cents"],
+                    "total": -core.line_amount(c, x["id"], z["qty"], z["qty"], x["usd_cents"]),
                 }
                 goods.append({**public_line(y), "dt": z["dt"], "sale": x["id"]})
     goods.sort(key=lambda x: (x["dt"], x["sale"]))

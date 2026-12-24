@@ -384,6 +384,16 @@ def apply(w):
                     ).fetchone():
                         raise ValueError("Sotuv sanasi xariddan oldin.")
                 c.execute(f"UPDATE {t} SET " + ",".join(f"{f}=?" for f in fields) + f" WHERE {k}=?", (*vals, rid))
+                if (
+                    t == "sales"
+                    and "usd_cents" in fields
+                    and vals[fields.index("usd_cents")] != current["usd_cents"]
+                    and c.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_line_amounts'"
+                    ).fetchone()
+                ):
+                    # Agreed-total lines store an exact amount; a corrected unit price must win.
+                    c.execute("DELETE FROM sale_line_amounts WHERE sale=?", (rid,))
                 if t == "bank_events":
                     c.execute(
                         "UPDATE bank_events SET delta=? WHERE id=?",
