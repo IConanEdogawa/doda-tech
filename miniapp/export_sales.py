@@ -123,8 +123,29 @@ def batch_view(c, b):
             (b["id"],),
         )
     ]
+    details = {}
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_line_details'").fetchone():
+        ids = [l["sale"] for l in lines]
+        if ids:
+            details = {
+                r["sale"]: dict(r)
+                for r in c.execute(
+                    "SELECT d.*, s.qty qty_sale FROM sale_line_details d JOIN sales s ON s.id=d.sale WHERE d.sale IN ("
+                    + ",".join("?" for _ in ids)
+                    + ")",
+                    ids,
+                )
+            }
     for l in lines:
-        l["total"] = l["active_qty"] * l["usd_cents"]
+        l["total"] = core.line_amount(c, l["sale"], l["active_qty"], l["active_qty"], l["usd_cents"])
+        d = details.get(l["sale"])
+        if d:
+            cargo = int(d["cargo_krw"] or 0)
+            if d["qty_sale"] and l["active_qty"] < d["qty_sale"]:
+                cargo = int(round(cargo * l["active_qty"] / d["qty_sale"]))
+            l["line_cargo_krw"] = cargo
+            l["line_fx_rate"] = d["fx_rate"]
+            l["weight_g"] = d["weight_g"]
         l["estimated_freight_milli_cents"] = l["active_qty"] * l["weight_g"] * l["tariff_cents"]
     total = sum(l["total"] for l in lines)
     paid = sum(p["amount"] for p in receipts)
@@ -145,6 +166,8 @@ def batch_view(c, b):
         lines_active = [l for l in lines if l["active_qty"] > 0]
         revenue = allocate(krw, [l["total"] for l in lines_active])
         freight = allocate_cargo(cargo_krw, lines_active)
+        if any("line_cargo_krw" in l for l in lines_active):
+            freight = [int(l.get("line_cargo_krw") or 0) for l in lines_active]
         other = (
             allocate(b["other_krw"], [l["total"] for l in lines_active]) if b["other_krw"] else [0] * len(lines_active)
         )

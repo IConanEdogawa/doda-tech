@@ -359,6 +359,9 @@ def _fx_profit_summary(c, start, end):
             ):
                 paid_by_sale[pr[0]] = (int(pr[1]), int(pr[2]))
 
+    line_amounts = bool(
+        c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_line_amounts'").fetchone()
+    )
     total_sales_usd = 0
     rated_sales_usd = 0
     total_sales_krw = 0
@@ -372,6 +375,8 @@ def _fx_profit_summary(c, start, end):
     for r in rows_data:
         qty = int(r["active_qty"])
         usd_total = qty * int(r["unit_price_usd_cents"])
+        if line_amounts:
+            usd_total = core.line_amount(c, r["sale_id"], qty, qty, int(r["unit_price_usd_cents"]))
         total_sales_usd += usd_total
         fx = r["sale_fx_rate"]
         if fx is None and r["batch_fx_rate"]:
@@ -422,6 +427,8 @@ def _fx_profit_summary(c, start, end):
         )
         qty = int(r["active_qty"])
         usd_total = qty * int(r["unit_price_usd_cents"])
+        if line_amounts:
+            usd_total = core.line_amount(c, r["sale_id"], qty, qty, int(r["unit_price_usd_cents"]))
         fx = r["sale_fx_rate"]
         if fx is None and r["batch_fx_rate"]:
             try:
@@ -814,6 +821,7 @@ ALLOWED = {
     "customer_v2_create",
     "customer_v2_pay",
     "ombor_cart_sell",
+    "customer_add",
     "stock_address_add",
     "stock_address_edit",
     "stock_address_delete",
@@ -846,6 +854,7 @@ EXTRA = {
     "customer_v2_create": 4,
     "customer_v2_pay": 6,
     "ombor_cart_sell": 10,
+    "customer_add": 1,
     "stock_address_add": 4,
     "stock_address_edit": 5,
     "stock_address_delete": 1,
@@ -897,6 +906,7 @@ _PLAIN_COMMANDS = {
     "customer_v2_create": lambda connection, _user, args, _worker: customer_v2.create(connection, args),
     "customer_v2_pay": lambda connection, _user, args, _worker: customer_v2.payment(connection, args),
     "ombor_cart_sell": lambda connection, _user, args, _worker: customer_v2.cart_sell(connection, args),
+    "customer_add": lambda connection, _user, args, _worker: customer_v2.add_customer(connection, args),
     "stock_address_add": lambda connection, _user, args, _worker: stock_addresses.add(connection, args),
     "stock_address_edit": lambda connection, _user, args, _worker: stock_addresses.edit(connection, args),
     "stock_address_delete": lambda connection, _user, args, _worker: stock_addresses.delete(connection, args),
@@ -1332,6 +1342,20 @@ class Handler(BaseHTTPRequestHandler):
             if role == "sales_delegate":
                 operations.global_right(connection, user["id"], "sales_manage")
             receipt = sale_receipt.receipt_data(connection, payload.get("batch"), payload.get("sale"))
+        if payload.get("format") == "xlsx":
+            blob = sale_receipt.render_xlsx(receipt)
+            if self.path.endswith("_send"):
+                if not TOKEN:
+                    raise ValueError("Bot sozlanmagan.")
+                sale_receipt.send_document(
+                    TOKEN,
+                    user["id"],
+                    blob,
+                    "DODA-chek-" + receipt["number"] + ".xlsx",
+                    "DODA TECH · Chek #" + receipt["number"],
+                )
+                return {"sent": True}
+            return {"xlsx": base64.b64encode(blob).decode(), "number": receipt["number"]}
         blob = sale_receipt.render(receipt)
         if self.path.endswith("_send"):
             if not TOKEN:

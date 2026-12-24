@@ -47,6 +47,45 @@ def date_text(dt):
     return s
 
 
+def purchase_info(c, sid):
+    """Purchase facts behind one sale line: Coupang account, delivery address, order, store, date, company."""
+    rows = c.execute(
+        """SELECT a.qty-a.returned qty, o.number, o.store, o.dt purchase_dt, p.account, p.recipient, p.address,
+        p.phone, p.postcode, co.name company, l.cpu, l.ram, l.ssd, l.display
+        FROM allocations a JOIN lots l ON l.id=a.lot JOIN orders o ON o.id=l.order_id
+        JOIN profiles p ON p.id=o.profile JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id
+        JOIN companies co ON co.id=b.company WHERE a.sale=? ORDER BY a.id""",
+        (sid,),
+    ).fetchall()
+
+    def joined(key):
+        seen = []
+        for r in rows:
+            value = str(r[key] or "").strip()
+            if value and value not in seen:
+                seen.append(value)
+        return "; ".join(seen)
+
+    specs = []
+    for r in rows:
+        text = " · ".join(str(r[k]).strip() for k in ("cpu", "ram", "ssd", "display") if str(r[k] or "").strip())
+        if text and text not in specs:
+            specs.append(text)
+    return {
+        # profiles.account is no longer filled (legacy login ignored); the stored buyer/ID owner is recipient.
+        "account": joined("account") or joined("recipient"),
+        "recipient": joined("recipient"),
+        "address": joined("address"),
+        "phone": joined("phone"),
+        "postcode": joined("postcode"),
+        "order_number": joined("number"),
+        "store": joined("store"),
+        "purchase_dt": joined("purchase_dt")[:10] if len(rows) == 1 else joined("purchase_dt"),
+        "company": joined("company"),
+        "specs": "; ".join(specs),
+    }
+
+
 def _int(value, label):
     try:
         n = int(value)
@@ -92,14 +131,17 @@ def receipt_data(c, batch=None, sale=None):
             continue
         qty = int(s["qty"])
         price = int(s["usd_cents"])
+        line_total = core.line_amount(c, sid, qty, qty, price)
         paid = int(schedule[sid]["paid_usd_cents"]) if sid in schedule else 0
         items.append(
             {
+                "sale": sid,
                 "model": core.english_product("model", s["model"]),
                 "qty": qty,
                 "price": price,
-                "total": qty * price,
-                "paid": min(paid, qty * price),
+                "total": line_total,
+                "paid": min(paid, line_total),
+                **purchase_info(c, sid),
             }
         )
     total = sum(x["total"] for x in items)
@@ -224,6 +266,120 @@ def send_photo(token, uid, blob, caption):
     parts.append(f"--{boundary}--\r\n".encode())
     req = urllib.request.Request(
         "https://api.telegram.org/bot" + token + "/sendPhoto",
+        data=b"".join(parts),
+        headers={"Content-Type": "multipart/form-data; boundary=" + boundary},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            ok = json.load(resp).get("ok")
+    except Exception:
+        ok = False
+    if not ok:
+        raise ValueError("Chek botga yuborilmadi. Botni ochib, /start bosing va qayta urinib ko‘ring.")
+
+
+def render_xlsx(d):
+    """Excel sale receipt with the PNG figures plus purchase details. No cost or profit."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Chek"
+    bold = Font(bold=True)
+    head_fill = PatternFill("solid", fgColor="DCE6F7")
+    ws.append(["DODA TECH · SOTUV CHEKI"])
+    ws["A1"].font = Font(bold=True, size=14)
+    ws.append(["Chek №", d["number"]])
+    ws.append(["Sana", date_text(d["dt"])])
+    ws.append(["Mijoz", d["name"]])
+    status = "To‘langan" if d["debt"] <= 0 else ("Qisman to‘langan" if d["paid"] > 0 else "To‘lanmagan")
+    ws.append(["Holat", status])
+    ws.append([])
+    headers = [
+        "№",
+        "Mahsulot",
+        "Xususiyatlari",
+        "Soni",
+        "Narxi ($)",
+        "Summa ($)",
+        "Do‘kon",
+        "Coupang / akkaunt",
+        "Buyurtma raqami",
+        "Xarid sanasi",
+        "Qabul qiluvchi",
+        "Yetkazish manzili",
+        "Pochta indeksi",
+        "Telefon",
+        "Kompaniya",
+    ]
+    ws.append(headers)
+    for cell in ws[ws.max_row]:
+        cell.font = bold
+        cell.fill = head_fill
+        cell.alignment = Alignment(wrap_text=True, vertical="center")
+    for i, it in enumerate(d["items"], 1):
+        unit = it["total"] / it["qty"] / 100 if it["qty"] else it["price"] / 100
+        ws.append(
+            [
+                i,
+                it["model"],
+                it.get("specs", ""),
+                it["qty"],
+                round(unit, 2),
+                it["total"] / 100,
+                it.get("store", ""),
+                it.get("account", ""),
+                it.get("order_number", ""),
+                it.get("purchase_dt", ""),
+                it.get("recipient", ""),
+                it.get("address", ""),
+                it.get("postcode", ""),
+                it.get("phone", ""),
+                it.get("company", ""),
+            ]
+        )
+    ws.append([])
+    qty = sum(x["qty"] for x in d["items"])
+    for label, value in (
+        (f"Jami mahsulot ({qty} dona)", d["total"]),
+        ("To‘langan", d["paid"]),
+        ("Qoldiq qarz", d["debt"]),
+    ):
+        ws.append(["", label, "", "", "", value / 100])
+        ws.cell(ws.max_row, 2).font = bold
+        ws.cell(ws.max_row, 6).font = bold
+    for row in ws.iter_rows(min_row=8):
+        for cell in row[4:6]:
+            if isinstance(cell.value, float):
+                cell.number_format = "$#,##0.00"
+    widths = [5, 34, 26, 7, 11, 12, 12, 22, 20, 13, 18, 44, 12, 16, 16]
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[ws.cell(1, i).column_letter].width = w
+    ws.freeze_panes = "A8"
+    bio = io.BytesIO()
+    wb.save(bio)
+    return bio.getvalue()
+
+
+def send_document(token, uid, blob, filename, caption):
+    import json
+    import urllib.request
+    import uuid
+
+    boundary = uuid.uuid4().hex
+    parts = []
+    for key, val in [("chat_id", str(uid)), ("caption", caption)]:
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{val}\r\n'.encode())
+    parts.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{filename}"\r\n'
+        "Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n".encode()
+        + blob
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode())
+    req = urllib.request.Request(
+        "https://api.telegram.org/bot" + token + "/sendDocument",
         data=b"".join(parts),
         headers={"Content-Type": "multipart/form-data; boundary=" + boundary},
     )

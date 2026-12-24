@@ -83,6 +83,7 @@ FEATURE_SCHEMA = (
     "CREATE TABLE IF NOT EXISTS analytics_photo_quota(uid INTEGER,day TEXT,n INTEGER NOT NULL,PRIMARY KEY(uid,day))",
     "CREATE TABLE IF NOT EXISTS pickup_reversals(pickup_id INTEGER PRIMARY KEY REFERENCES pickup_events(id),actor TEXT NOT NULL,worker TEXT NOT NULL,dt TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS stock_addresses(id INTEGER PRIMARY KEY, label TEXT NOT NULL DEFAULT '', address TEXT NOT NULL, postcode TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS sale_line_amounts(sale INTEGER PRIMARY KEY REFERENCES sales, line_usd_cents INTEGER NOT NULL CHECK(line_usd_cents>=0), qty INTEGER NOT NULL CHECK(qty>0))",
 )
 
 
@@ -806,7 +807,9 @@ def transfer(c, s, q, new, price, dt):
 def customer_balance(c, k):
     return one(
         c,
-        "SELECT COALESCE((SELECT SUM(s.usd_cents*(a.qty-a.returned)) FROM sales s JOIN allocations a ON a.sale=s.id WHERE s.customer=?),0)-COALESCE((SELECT SUM(amount) FROM customer_payments WHERE customer=?),0)",
+        "SELECT COALESCE((SELECT SUM("
+        + sale_amount_sql(c, "a.qty-a.returned")
+        + ") FROM sales s JOIN allocations a ON a.sale=s.id WHERE s.customer=?),0)-COALESCE((SELECT SUM(amount) FROM customer_payments WHERE customer=?),0)",
         (k, k),
     )[0]
 
@@ -864,3 +867,33 @@ def backup():
         a.close()
     os.chmod(f, 0o600)
     return f
+
+
+def sale_amount_sql(c, active, alias="s"):
+    """SQL for a sale line total in USD cents.
+
+    Warehouse sales store one agreed total for the whole sale, split into exact line totals in
+    sale_line_amounts, because an agreed total cannot always be divided into whole cents per unit.
+    Other sales keep qty * unit price. A partial return scales the stored line total.
+    """
+    plain = f"{alias}.usd_cents*({active})"
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_line_amounts'").fetchone():
+        return plain
+    return (
+        f"CASE WHEN EXISTS (SELECT 1 FROM sale_line_amounts sla WHERE sla.sale={alias}.id) THEN "
+        f"(SELECT CASE WHEN ({active}) >= sla.qty THEN sla.line_usd_cents "
+        f"ELSE CAST(ROUND(sla.line_usd_cents * ({active}) * 1.0 / sla.qty) AS INTEGER) END "
+        f"FROM sale_line_amounts sla WHERE sla.sale={alias}.id) ELSE {plain} END"
+    )
+
+
+def line_amount(c, sale, active_qty, qty, unit_cents):
+    """Python version of sale_amount_sql for one sale row."""
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sale_line_amounts'").fetchone():
+        row = c.execute("SELECT line_usd_cents, qty FROM sale_line_amounts WHERE sale=?", (sale,)).fetchone()
+        if row:
+            total, original = int(row[0]), int(row[1])
+            if active_qty >= original or original <= 0:
+                return total
+            return int(round(total * active_qty / original))
+    return int(active_qty) * int(unit_cents)

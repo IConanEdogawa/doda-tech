@@ -7,8 +7,12 @@ from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
 
+import core
+
 FIELDS = ("model", "cpu", "gpu", "ram", "ssd", "display")
 LEGACY = Path(__file__).with_name("legacy_prices.json")
+# Sheet2 of the December 24, 2026 workbook from Bekzod: new models with buy (KRW) and sell (USD) prices.
+SHEET2 = Path(__file__).with_name("bekzod_sheet2_prices.json")
 
 
 def norm(x):
@@ -65,6 +69,28 @@ def history(c):
             "kind": "legacy",
             "raw_model": r["raw_model"],
         }
+    try:
+        sheet2_rows = json.loads(SHEET2.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        sheet2_rows = []
+    for r in sheet2_rows:
+        # Repeats are separate purchases and stay separate records (duplicate_of is never set).
+        yield {
+            **specs(r),
+            "source": "Excel 2-varaq",
+            "source_row": r["source_row"],
+            "duplicate_of": None,
+            "note": r.get("note") or "",
+            "date": r.get("date"),
+            "qty": r.get("qty"),
+            "store": None,
+            "customer": None,
+            "company": None,
+            "buy_krw": r["buy_krw"],
+            "sell_usd": r["sell_usd"],
+            "kind": "legacy",
+            "raw_model": r["raw_model"],
+        }
     q = """SELECT l.*,o.dt,o.store,o.historical,co.name company FROM lots l JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies co ON co.id=b.company WHERE l.qty>l.canceled"""
     for row in c.execute(q):
         r = dict(row)
@@ -81,7 +107,7 @@ def history(c):
             "kind": "buy",
             "note": "Qisman bekor qilingan" if r["canceled"] else "",
         }
-    q = """SELECT l.*,s.dt,s.usd_cents,a.qty-a.returned sold_qty,cu.name customer,co.name company FROM allocations a JOIN sales s ON s.id=a.sale JOIN customers cu ON cu.id=s.customer JOIN lots l ON l.id=a.lot JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies co ON co.id=b.company WHERE a.qty>a.returned"""
+    q = """SELECT l.*,s.id sale_id,s.qty sale_qty,s.dt,s.usd_cents,a.qty-a.returned sold_qty,cu.name customer,co.name company FROM allocations a JOIN sales s ON s.id=a.sale JOIN customers cu ON cu.id=s.customer JOIN lots l ON l.id=a.lot JOIN orders o ON o.id=l.order_id JOIN cards k ON k.id=o.card JOIN banks b ON b.id=k.bank_id JOIN companies co ON co.id=b.company WHERE a.qty>a.returned"""
     for row in c.execute(q):
         r = dict(row)
         yield {
@@ -93,7 +119,9 @@ def history(c):
             "customer": r["customer"],
             "company": r["company"],
             "buy_krw": None,
-            "sell_usd": r["usd_cents"] / 100,
+            "sell_usd": core.line_amount(c, r["sale_id"], r["sold_qty"], r["sale_qty"], r["usd_cents"])
+            / r["sold_qty"]
+            / 100,
             "kind": "sell",
             "note": "",
         }

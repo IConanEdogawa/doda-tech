@@ -124,7 +124,7 @@ def batch_view(c, b):
         )
     ]
     for l in lines:
-        l["total"] = l["active_qty"] * l["usd_cents"]
+        l["total"] = core.line_amount(c, l["sale"], l["active_qty"], l["active_qty"], l["usd_cents"])
         l["estimated_freight_milli_cents"] = l["active_qty"] * l["weight_g"] * l["tariff_cents"]
     total = sum(l["total"] for l in lines)
     paid = sum(p["amount"] for p in receipts)

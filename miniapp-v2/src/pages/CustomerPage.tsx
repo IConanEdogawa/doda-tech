@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { lockBodyScroll } from "../bodyLock";
 
@@ -30,6 +30,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function CustomerPage() {
   const { name = "" } = useParams();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const customerName = decodeURIComponent(name);
   const [customer, setCustomer] = useState<Rec | null>(null);
@@ -178,6 +179,14 @@ export function CustomerPage() {
         {customer.spent != null ? <span className="row-sub">Jami berilgan: {usd(num(customer.spent))} · To‘langan: {usd(num(customer.paid))}</span> : null}
         <div className="goods-actions">
           <Button onClick={openPay} disabled={balance <= 0}>+ To‘lov kiritish</Button>
+          <Button
+            variant="tinted"
+            onClick={() =>
+              navigate("/tovarlar/stock?sell=1&customer=" + encodeURIComponent(str(customer.name) || customerName))
+            }
+          >
+            Sotish (ombordan)
+          </Button>
         </div>
       </div>
 
