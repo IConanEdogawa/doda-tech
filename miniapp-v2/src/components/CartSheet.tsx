@@ -6,7 +6,7 @@ import { lockBodyScroll } from "../bodyLock";
 import { messageOf, usd, won } from "../format";
 import { paramsOf, type StockItem } from "../goods/api-types";
 import { balanceText, balanceTone, clearSaleDraft, saveSaleDraft, type SaleDraft } from "../sales/saleDraft";
-import { DeviceIconBadge } from "./Glyph";
+import { DeviceIconBadge, Glyph } from "./Glyph";
 import { ReceiptSheet } from "./ReceiptSheet";
 import { SearchBar } from "./SearchBar";
 import { showToast } from "./SheetForm";
@@ -104,9 +104,7 @@ export function CartSheet({
   const [loading, setLoading] = useState(false);
 
   const [selectedCustomer, setSelectedCustomer] = useState("");
-  const [addingCustomer, setAddingCustomer] = useState(false);
-  const [newCustomerName, setNewCustomerName] = useState("");
-  const [addingBusy, setAddingBusy] = useState(false);
+  const [customerQuery, setCustomerQuery] = useState("");
 
   const [itemQuery, setItemQuery] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -139,8 +137,7 @@ export function CartSheet({
     setStep("items");
     setError(null);
     setLossConfirm(false);
-    setAddingCustomer(false);
-    setNewCustomerName("");
+    setCustomerQuery("");
     setRequestId(newRequestId());
     setItemQuery("");
     setPaidCurrency("USD");
@@ -197,9 +194,6 @@ export function CartSheet({
           }))
           .filter((c) => c.name);
         setCustomers(parsedCustomers);
-        if (!initialDraft && !presetCustomer && parsedCustomers.length > 0) {
-          setSelectedCustomer((prev) => prev || parsedCustomers[0].name);
-        }
         if ((!stock || stock.length === 0) && Array.isArray(sRec.stock)) {
           setLoadedStock(sRec.stock as StockItem[]);
         }
@@ -291,6 +285,21 @@ export function CartSheet({
   );
 
   const oldBalanceCents = activeCustomer?.balance ?? 0;
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerQuery.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter((c) => c.name.toLowerCase().includes(q));
+  }, [customers, customerQuery]);
+
+  const typedCustomer = customerQuery.trim();
+  const typedIsExisting = customers.some((c) => c.name.toLowerCase() === typedCustomer.toLowerCase());
+
+  const chooseCustomer = (name: string) => {
+    setSelectedCustomer(name);
+    setCustomerQuery("");
+    setError(null);
+  };
 
   const preparePricingDefaults = () => {
     const fx = numVal(fxRate) > 0 ? numVal(fxRate) : 1450;
@@ -438,28 +447,6 @@ export function CartSheet({
     });
     showToast("✓ Qoralama saqlandi");
     onClose();
-  };
-
-  const handleCreateCustomer = async () => {
-    const name = newCustomerName.trim();
-    if (!name) {
-      setError("Mijoz ismini kiriting.");
-      return;
-    }
-    setAddingBusy(true);
-    setError(null);
-    try {
-      await runAction("customer_add", [name], newRequestId());
-      setCustomers((prev) => [...prev, { id: 0, name, balance: 0 }].sort((a, b) => a.name.localeCompare(b.name, "uz")));
-      setSelectedCustomer(name);
-      setNewCustomerName("");
-      setAddingCustomer(false);
-      showToast("✓ Mijoz qo‘shildi");
-    } catch (err: unknown) {
-      setError(messageOf(err));
-    } finally {
-      setAddingBusy(false);
-    }
   };
 
   const goStep2 = () => {
@@ -717,59 +704,58 @@ export function CartSheet({
         {step === "items" ? (
           <>
             <div className="sale-wizard-card">
-              <div className="sale-wizard-row">
-                <label className="sale-wizard-field" style={{ flex: 1 }}>
-                  Mijoz
-                  <select
-                    value={selectedCustomer}
-                    onChange={(e) => setSelectedCustomer(e.target.value)}
-                    disabled={loading}
-                  >
-                    <option value="">Mijozni tanlang…</option>
-                    {customers.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name} ({balanceText(c.balance)})
-                      </option>
+              <span className="field-label">Mijoz</span>
+              {selectedCustomer ? (
+                <>
+                  <div className="sales-line">
+                    <strong>{selectedCustomer}</strong>
+                    <button
+                      type="button"
+                      className="cart-icon-btn"
+                      aria-label="Mijozni o‘zgartirish"
+                      onClick={() => {
+                        setSelectedCustomer("");
+                        setCustomerQuery("");
+                      }}
+                    >
+                      <Glyph name="X" size={16} />
+                    </button>
+                  </div>
+                  {activeCustomer ? (
+                    <div className="sale-wizard-row">
+                      <span className="row-sub">Joriy hisob</span>
+                      <span className={"sales-pill sales-pill--" + balanceTone(activeCustomer.balance)}>
+                        {balanceText(activeCustomer.balance)}
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <SearchBar value={customerQuery} onChange={setCustomerQuery} placeholder="Mijoz ismi…" />
+                  {typedCustomer && !typedIsExisting ? (
+                    <button type="button" className="row-card cart-cust-row is-new" onClick={() => chooseCustomer(typedCustomer)}>
+                      <div className="row-body">
+                        <span className="row-title">+ Yangi mijoz: {typedCustomer}</span>
+                        <span className="row-sub">Shu nom bilan sotuv ochish</span>
+                      </div>
+                      <Glyph name="ChevronRight" size={18} />
+                    </button>
+                  ) : null}
+                  {loading ? <p className="row-sub">Mijozlar yuklanmoqda…</p> : null}
+                  <div className="cart-list">
+                    {filteredCustomers.map((c) => (
+                      <button key={c.id} type="button" className="row-card cart-cust-row" onClick={() => chooseCustomer(c.name)}>
+                        <div className="row-body">
+                          <span className="row-title">{c.name}</span>
+                          <span className="row-sub">{balanceText(c.balance)}</span>
+                        </div>
+                        <Glyph name="ChevronRight" size={18} />
+                      </button>
                     ))}
-                  </select>
-                </label>
-                <Button
-                  variant="tinted"
-                  size="s"
-                  style={{ alignSelf: "flex-end", minHeight: 42 }}
-                  onClick={() => setAddingCustomer((v) => !v)}
-                >
-                  + Mijoz
-                </Button>
-              </div>
-              {activeCustomer ? (
-                <div className="sale-wizard-row">
-                  <span className="row-sub">Joriy hisob</span>
-                  <span className={"sales-pill sales-pill--" + balanceTone(activeCustomer.balance)}>
-                    {balanceText(activeCustomer.balance)}
-                  </span>
-                </div>
-              ) : null}
-              {addingCustomer ? (
-                <div className="sale-wizard-row">
-                  <input
-                    type="text"
-                    placeholder="Yangi mijoz ismi"
-                    value={newCustomerName}
-                    onChange={(e) => setNewCustomerName(e.target.value)}
-                    style={{
-                      flex: 1,
-                      minHeight: 40,
-                      padding: "8px 11px",
-                      border: "1px solid var(--line-strong)",
-                      borderRadius: 10,
-                    }}
-                  />
-                  <Button size="s" disabled={addingBusy} onClick={() => void handleCreateCustomer()}>
-                    Saqlash
-                  </Button>
-                </div>
-              ) : null}
+                  </div>
+                </>
+              )}
             </div>
 
             <SearchBar value={itemQuery} onChange={setItemQuery} placeholder="Modelni qidirish…" />
