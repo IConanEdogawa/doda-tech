@@ -826,6 +826,40 @@
               ],
               "company_debts": [],
               "credit_customers": [],
+              "desk": {
+                "balances": {
+                  "bank": {
+                    "KRW": 0,
+                    "USD": 0,
+                    "UZS": 0
+                  },
+                  "kassa": {
+                    "KRW": 0,
+                    "USD": 0,
+                    "UZS": 0
+                  }
+                },
+                "categories": [
+                  "Ijara",
+                  "Ish haqi",
+                  "Kommunal",
+                  "Reklama",
+                  "Kargo",
+                  "Bojxona",
+                  "Soliq",
+                  "Ta’mirlash",
+                  "Transport",
+                  "Boshqa"
+                ],
+                "counts": [],
+                "expenses": [],
+                "expenses_today_krw": 0,
+                "profit_today_krw": 0,
+                "repayments": [],
+                "sales": [],
+                "sales_today_usd": 0,
+                "today": "2026-11-15"
+              },
               "expenses": [],
               "managers": [
                 {
@@ -1842,6 +1876,40 @@
               ],
               "company_debts": [],
               "credit_customers": [],
+              "desk": {
+                "balances": {
+                  "bank": {
+                    "KRW": 0,
+                    "USD": 0,
+                    "UZS": 0
+                  },
+                  "kassa": {
+                    "KRW": 0,
+                    "USD": 0,
+                    "UZS": 0
+                  }
+                },
+                "categories": [
+                  "Ijara",
+                  "Ish haqi",
+                  "Kommunal",
+                  "Reklama",
+                  "Kargo",
+                  "Bojxona",
+                  "Soliq",
+                  "Ta’mirlash",
+                  "Transport",
+                  "Boshqa"
+                ],
+                "counts": [],
+                "expenses": [],
+                "expenses_today_krw": 0,
+                "profit_today_krw": 0,
+                "repayments": [],
+                "sales": [],
+                "sales_today_usd": 0,
+                "today": "2026-11-15"
+              },
               "expenses": [],
               "profit": 0,
               "sales": [],
@@ -2045,6 +2113,27 @@
           "body": {
             "data": {
               "credit_customers": [],
+              "desk": {
+                "categories": [
+                  "Ijara",
+                  "Ish haqi",
+                  "Kommunal",
+                  "Reklama",
+                  "Kargo",
+                  "Bojxona",
+                  "Soliq",
+                  "Ta’mirlash",
+                  "Transport",
+                  "Boshqa"
+                ],
+                "counts": [],
+                "expenses": [],
+                "expenses_today_krw": null,
+                "repayments": [],
+                "sales": [],
+                "sales_today_usd": 0,
+                "today": "2026-11-15"
+              },
               "sales": [],
               "stock": []
             }

@@ -404,6 +404,12 @@ SHOP_COMMANDS = {
     "shop_exchange",
     "shop_expense",
     "shop_company_pay",
+    "shop_expense_full",
+    "shop_owner_repay",
+    "shop_sell_full",
+    "shop_credit_sell_full",
+    "shop_credit_pay_full",
+    "shop_cash_count",
 }
 
 

@@ -169,7 +169,8 @@ def handle(bot, up):
             return None
         pending(bot).pop(chat_id, None)
         if text == MODEL_YES:
-            model_names.apply(waiting["data"].get("items") or [], waiting["proposals"])
+            model_names.apply(waiting["data"].get("items") or [], waiting.get("proposals") or [])
+        waiting["decision"] = "yes" if text == MODEL_YES else "no"
         return save(bot, bot_v09, chat_id, waiting, update, text == MODEL_YES)
     if text:
         return None  # ordinary group messages are ignored without any recognition
@@ -225,19 +226,20 @@ def handle(bot, up):
         "message_id": m.get("message_id"),
     }
     with core.tx() as c:
-        found = model_names.proposals(c, data.get("items"))
-    if found:
+        found, groups, checked = model_names.review(c, data.get("items"))
+    if found or groups:
         job["proposals"] = found
+        job["groups"] = groups
+        job["groups_checked"] = checked
         pending(bot)[chat_id] = job
-        lines = [f"• {x['from']}  →  {x['to']}" for x in found]
         return bot.send(
             chat_id,
-            "Model nomi bazadagi nomga o‘xshaydi, lekin aynan bir xil emas. "
-            "Bu nomni tuzatib bazaga kiritaylikmi? Hali hech narsa saqlanmadi.\n\n"
-            + "\n".join(lines)
-            + "\n\nJavobni chekni yuborgan odam yoki administrator beradi.",
+            model_names.question_text(found, groups, "Javobni chekni yuborgan odam yoki administrator beradi."),
             [[MODEL_YES, MODEL_NO]],
         )
+    if checked:
+        with core.tx() as c:
+            job["groups_checked"] = checked
     return save(bot, bot_v09, chat_id, job, update, False)
 
 
@@ -268,6 +270,10 @@ def save(bot, bot_v09, chat_id, job, update, corrected):
                     f"bu guruh esa {job['company_name']} kompaniyasiga ulangan.",
                 )
             order = core.purchase(c, data, job["hashes"])
+            if job.get("groups_checked"):
+                if job.get("decision") == "yes" and job.get("groups"):
+                    model_names.rename_stored(c, job["groups"])
+                model_names.mark_groups_checked(c, job["groups_checked"])
             core.audit(c, user.get("id"), "purchase:" + str(order), f"tg:{update}")
             log(
                 c,
