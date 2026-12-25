@@ -253,6 +253,181 @@ class CartFifoIconsTests(unittest.TestCase):
             self.assertEqual(fx["paid_usd_cents"], 0)
             self.assertEqual(fx["avg_fx_rate"], 1400.0)
 
+    def test_overpayment_advance_and_advance_exceeding_new_sale(self):
+        with core.tx() as c:
+            # Customer with zero debt can pay an advance directly
+            cid = customer_v2.add_customer(c, ["Akmal"])
+            self.assertEqual(core.customer_balance(c, cid), 0)
+            customer_v2.debt_pay(c, [str(cid), "1000", "USD", "1400", "2025-12-08", ""])
+            self.assertEqual(core.customer_balance(c, cid), -100_000)
+
+            # New sale of $600 with mode="full" when advance ($1000) > sale ($600):
+            # no extra payment should be taken, remaining advance becomes $400 (-40_000 cents).
+            b1 = customer_v2.cart_sell(
+                c,
+                [
+                    "Akmal",
+                    "2025-12-10",
+                    json.dumps(
+                        {
+                            "mode": "priced",
+                            "fx_rate": "1400",
+                            "cargo_mode": "kg",
+                            "cargo_value": "10",
+                            "items": [
+                                {
+                                    "lots": [self.lot_dyson],
+                                    "qty": 1,
+                                    "unit_price_usd": "600",
+                                    "weight_kg": "1.5",
+                                }
+                            ],
+                        }
+                    ),
+                    "1400",
+                    "full",
+                    "",
+                    "USD",
+                    "1400",
+                ],
+            )
+            self.assertEqual(core.customer_balance(c, cid), -40_000)
+
+            # Receipt reflects previous advance (-$1000), sale ($600), paid ($0), remaining advance (-$400)
+            import sale_receipt
+
+            rec1 = sale_receipt.receipt_data(c, batch=b1)
+            self.assertEqual(rec1["opening"], -100_000)
+            self.assertEqual(rec1["before_pay"], -40_000)
+            self.assertEqual(rec1["paid_received"], 0)
+            self.assertEqual(rec1["closing"], -40_000)
+            self.assertGreater(len(sale_receipt.render(rec1)), 500)
+            self.assertGreater(len(sale_receipt.render_xlsx(rec1)), 500)
+
+            # Next sale of $1200 with mode="full" when remaining advance is $400:
+            # only $800 should be collected, bringing balance to $0.
+            b2 = customer_v2.cart_sell(
+                c,
+                [
+                    "Akmal",
+                    "2025-12-11",
+                    json.dumps(
+                        {
+                            "mode": "priced",
+                            "fx_rate": "1400",
+                            "cargo_mode": "total",
+                            "cargo_value": "50",
+                            "items": [
+                                {
+                                    "lots": [self.lot_mac],
+                                    "qty": 1,
+                                    "unit_price_usd": "1200",
+                                    "weight_kg": "2.0",
+                                }
+                            ],
+                        }
+                    ),
+                    "1400",
+                    "full",
+                    "",
+                    "USD",
+                    "1400",
+                ],
+            )
+            self.assertEqual(core.customer_balance(c, cid), 0)
+            rec2 = sale_receipt.receipt_data(c, batch=b2)
+            self.assertEqual(rec2["opening"], -40_000)
+            self.assertEqual(rec2["before_pay"], 80_000)
+            self.assertEqual(rec2["paid_received"], 80_000)
+            self.assertEqual(rec2["closing"], 0)
+
+            # Overpayment on an existing debt turns the excess into an advance
+            customer_v2.cart_sell(
+                c,
+                [
+                    "Akmal",
+                    "2025-12-12",
+                    json.dumps([{"lot_id": self.lot_dyson, "qty": 1, "unit_price_usd": "500"}]),
+                    "1400",
+                    "nasiya",
+                    "750",
+                    "USD",
+                    "1400",
+                ],
+            )
+            self.assertEqual(core.customer_balance(c, cid), -25_000)
+
+    def test_priced_sale_all_debt_and_suggested_prices(self):
+        with core.tx() as c:
+            # First sale on credit: $400 debt
+            customer_v2.cart_sell(
+                c,
+                [
+                    "Jamshid",
+                    "2025-12-09",
+                    json.dumps([{"lot_id": self.lot_dyson, "qty": 1, "unit_price_usd": "400"}]),
+                    "1400",
+                    "nasiya",
+                    "0",
+                    "USD",
+                    "1400",
+                ],
+            )
+            cid = core.customer(c, "Jamshid")
+            self.assertEqual(core.customer_balance(c, cid), 40_000)
+
+            # Suggested prices picks up recent sale price for Dyson
+            sp = customer_v2.suggested_prices(c)
+            self.assertEqual(sp["prices"]["Dyson Supersonic Hair Dryer"], 400.0)
+
+            # Second sale with two distinct unit prices and mode="all" (closes old $400 + new $1700 = $2100)
+            b = customer_v2.cart_sell(
+                c,
+                [
+                    "Jamshid",
+                    "2025-12-11",
+                    json.dumps(
+                        {
+                            "mode": "priced",
+                            "fx_rate": "1450",
+                            "cargo_mode": "kg",
+                            "cargo_value": "10",
+                            "items": [
+                                {
+                                    "lots": [self.lot_dyson],
+                                    "qty": 1,
+                                    "unit_price_usd": "450",
+                                    "weight_kg": "1.5",
+                                },
+                                {
+                                    "lots": [self.lot_mac],
+                                    "qty": 1,
+                                    "unit_price_usd": "1250",
+                                    "weight_kg": "2.0",
+                                },
+                            ],
+                        }
+                    ),
+                    "1450",
+                    "all",
+                    "",
+                    "USD",
+                    "1450",
+                ],
+            )
+            self.assertEqual(core.customer_balance(c, cid), 0)
+            import sale_receipt
+
+            rec = sale_receipt.receipt_data(c, batch=b)
+            self.assertEqual(rec["opening"], 40_000)
+            self.assertEqual(rec["total"], 170_000)
+            self.assertEqual(rec["before_pay"], 210_000)
+            self.assertEqual(rec["paid_received"], 210_000)
+            self.assertEqual(rec["closing"], 0)
+            prices = {it["model"]: it["price"] for it in rec["items"]}
+            self.assertEqual(prices["Dyson Supersonic Hair Dryer"], 45_000)
+            self.assertEqual(prices["Apple MacBook Air M3"], 125_000)
+
 
 if __name__ == "__main__":
     unittest.main()

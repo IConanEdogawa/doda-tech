@@ -1,1 +1,384 @@
-/* Styles moved into index.css (light prototype design system). */
+/* DODA TECH · Sales & Demo-merged 3-step wizard styles */
+
+.sales-hero {
+  background: linear-gradient(115deg, #0a1f47, #133879);
+  color: #ffffff;
+  border: none;
+  border-radius: 18px;
+  padding: 20px 20px 22px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(10, 31, 71, 0.16);
+}
+
+.sales-hero-sub {
+  display: block;
+  color: #c2d6ff;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sales-hero-value {
+  display: block;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  margin: 6px 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.sales-hero-wave {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 54%;
+  height: 74%;
+  pointer-events: none;
+}
+
+.sales-hub-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.sales-kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-kv-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.sales-kv-row.is-total {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.sales-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 650;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #edf2fc;
+  color: #345da8;
+  white-space: nowrap;
+}
+
+.sales-pill--green {
+  background: #ddf7ef;
+  color: #087759;
+}
+
+.sales-pill--amber {
+  background: #fff1d4;
+  color: #a25600;
+}
+
+.sales-pill--red {
+  background: #ffeaed;
+  color: #b33243;
+}
+
+.sales-avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #e5edff;
+  color: #1f56ca;
+  font-weight: 750;
+  font-size: 15px;
+  flex: none;
+}
+
+.sales-entry-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+
+.sales-entry-btn:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.sales-entry-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.sales-entry-main strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.sales-entry-main span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sales-entry-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sales-entry-right strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+  margin-bottom: 3px;
+}
+
+.sales-draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #eef4ff;
+  border: 1px solid #cfe0ff;
+}
+
+.sales-hint {
+  background: #eef4ff;
+  color: #214899;
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.sales-warn-box {
+  background: #ffeaed;
+  border: 1px solid #f5b9c1;
+  color: #8f1f2f;
+  border-radius: 14px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+
+/* 3-step Sale Wizard inside sheet */
+.sale-wizard-sheet {
+  max-height: 92dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sale-wizard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sale-wizard-head h2 {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.sale-wizard-steps {
+  display: flex;
+  gap: 6px;
+}
+
+.sale-wizard-step {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.sale-wizard-step.is-active {
+  background: var(--accent);
+}
+
+.sale-wizard-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sale-wizard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sale-wizard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sale-wizard-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sale-wizard-field input,
+.sale-wizard-field select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sale-wizard-field input:focus,
+.sale-wizard-field select:focus {
+  outline: 2px solid #4473f4;
+  border-color: transparent;
+}
+
+.sale-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.sale-stepper button {
+  width: 34px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: #ffffff;
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.sale-stepper input {
+  width: 42px;
+  height: 36px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 700;
+  background: var(--bg);
+}
+
+.sale-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sale-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.sale-chip.is-active {
+  background: #edf3ff;
+  border-color: #90b1ff;
+  color: #1754df;
+}
+
+.sale-quote-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sale-quote-table th,
+.sale-quote-table td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.sale-quote-table th {
+  background: #edf3ff;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sale-quote-table th:first-child,
+.sale-quote-table td:first-child {
+  text-align: left;
+}
+
+.sale-wizard-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sale-wizard-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sale-wizard-actions-row > button {
+  flex: 1;
+  min-width: 110px;
+}
+
+@media print {
+  .noprint,
+  .tabbar,
+  .page-head {
+    display: none !important;
+  }
+}

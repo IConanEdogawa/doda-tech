@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 
 import { lockBodyScroll } from "../bodyLock";
 
@@ -11,7 +11,10 @@ import { ReceiptButton } from "../components/ReceiptSheet";
 import { idText, isRec, num, recs, str, type Rec } from "../components/SheetForm";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { Button } from "../components/ui";
+import { CartSheet } from "../components/CartSheet";
 import { formatDate, messageOf, usd, won } from "../format";
+import { balanceText } from "../sales/saleDraft";
+import { useSession } from "../session";
 import "../sales.css";
 
 function todayIso(): string {
@@ -30,7 +33,9 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function CustomerPage() {
   const { name = "" } = useParams();
-  const navigate = useNavigate();
+  const session = useSession();
+  const owner = session.role === "admin" || session.role === "business";
+  const [saleOpen, setSaleOpen] = useState(false);
   const [params] = useSearchParams();
   const customerName = decodeURIComponent(name);
   const [customer, setCustomer] = useState<Rec | null>(null);
@@ -174,21 +179,28 @@ export function CustomerPage() {
   return (
     <section className="section">
       {head}
+      <div className="sales-hero">
+        <span className="sales-hero-sub">Joriy hisob</span>
+        <strong className="sales-hero-value">{balanceText(balance)}</strong>
+        <span className="sales-hero-pill">{goods.length + payments.length} ta amal</span>
+      </div>
       <div className="card sales-card">
-        <strong>{balance > 0 ? "Qarz " + usd(balance) : balance < 0 ? "Oldindan to‘lov " + usd(-balance) : "Hisob-kitob yopiq"}</strong>
         {customer.spent != null ? <span className="row-sub">Jami berilgan: {usd(num(customer.spent))} · To‘langan: {usd(num(customer.paid))}</span> : null}
         <div className="goods-actions">
-          <Button onClick={openPay} disabled={balance <= 0}>+ To‘lov kiritish</Button>
-          <Button
-            variant="tinted"
-            onClick={() =>
-              navigate("/tovarlar/stock?sell=1&customer=" + encodeURIComponent(str(customer.name) || customerName))
-            }
-          >
-            Sotish (ombordan)
-          </Button>
+          <Button onClick={() => setSaleOpen(true)}>+ Yangi sotuv</Button>
+          <Button variant="tinted" onClick={openPay}>Pul qabul qilish</Button>
         </div>
       </div>
+      <CartSheet
+        open={saleOpen}
+        showCost={owner || session.rights.includes("sales_read")}
+        presetCustomer={str(customer.name) || customerName}
+        onClose={() => setSaleOpen(false)}
+        onSuccess={() => {
+          setSaleOpen(false);
+          setReload((v) => v + 1);
+        }}
+      />
 
       {fifoItems.length > 0 ? (
         <div className="card sales-card">
@@ -276,8 +288,8 @@ export function CustomerPage() {
           >
             <div className="cart-head">
               <div>
-                <h2>Qarz to‘lovi (FIFO)</h2>
-                <span className="row-sub">Joriy qarz: {usd(balance)}</span>
+                <h2>Pul qabul qilish (FIFO)</h2>
+                <span className="row-sub">Joriy hisob: {balanceText(balance)}</span>
               </div>
               <button type="button" className="cart-icon-btn" aria-label="Yopish" onClick={() => setPayOpen(false)} disabled={busy}>
                 <Glyph name="X" size={20} />
@@ -341,7 +353,7 @@ export function CustomerPage() {
                     Hisoblanadi: <strong>{usd(convertedUsdCents)}</strong> ({won(convertedKrw)})
                   </span>
                   <span>
-                    Qoladigan qarz: <strong>{usd(Math.max(0, balance - convertedUsdCents))}</strong>
+                    Keyin: <strong>{balanceText(balance - convertedUsdCents)}</strong>
                   </span>
                 </div>
               ) : null}

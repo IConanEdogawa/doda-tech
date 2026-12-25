@@ -488,6 +488,8 @@ def data(c, view, start=None, end=None, light=False):
         return release.returns(c)
     if view == "export_sales":
         return sales_admin.view(c)
+    if view == "sale_prices":
+        return customer_v2.suggested_prices(c)
     if view == "expense_center":
         return expense_center(c, start, end)
     if view == "company_center":
@@ -1226,6 +1228,12 @@ class Handler(BaseHTTPRequestHandler):
         view_name = payload.get("view")
         if view_name in ("export_sales", "sale_returns"):
             return self._operations_sales_view(connection, user, view_name)
+        if view_name == "sale_prices":
+            profile = operations.get(connection, user["id"])
+            rights = set(profile["rights"]) if profile and profile["enabled"] else set()
+            if not rights & {"sales_read", "sales_manage", "stock"}:
+                raise PermissionError("Bu bo‘limga ruxsat yo‘q.")
+            return customer_v2.suggested_prices(connection)
         if view_name == "shop":
             return self._operations_shop_view(connection, user)
         if view_name == "profit":
