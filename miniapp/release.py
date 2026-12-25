@@ -97,12 +97,20 @@ def shop_view(c):
         for r in stock:
             base, rem = divmod(r["cost"], r["qty"])
             used = 0
+            cargo_total = int(r.get("cargo_krw") or 0)
+            cargo_base, cargo_rem = divmod(cargo_total, r["qty"])
             for s in core.rows(c, "SELECT * FROM shop_sales WHERE stock=? ORDER BY id", (r["id"],)):
                 s = dict(s)
                 q = s["qty"]
                 cost = base * q + max(0, min(used + q, rem) - min(used, rem))
+                cargo = cargo_base * q + max(0, min(used + q, cargo_rem) - min(used, cargo_rem))
                 used += q
-                s.update(model=r["model"], cost=cost, profit=None if s["won"] is None else s["won"] - cost)
+                s.update(
+                    model=r["model"],
+                    cost=cost,
+                    cargo_krw=cargo,
+                    profit=None if s["won"] is None else s["won"] - cost - cargo,
+                )
                 sales.append(s)
         expenses = [dict(r) for r in core.rows(c, "SELECT * FROM shop_expenses ORDER BY dt,id")]
     names = dict(core.rows(c, "SELECT id,name FROM companies"))

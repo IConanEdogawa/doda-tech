@@ -404,6 +404,17 @@ def ensure_schema(connection):
             connection.execute("ALTER TABLE export_batches ADD COLUMN cargo_usd_cents INTEGER NOT NULL DEFAULT 0")
         if "cargo_currency" not in batch_cols:
             connection.execute("ALTER TABLE export_batches ADD COLUMN cargo_currency TEXT NOT NULL DEFAULT 'KRW'")
+    shop_cols = {r[1] for r in connection.execute("PRAGMA table_info(shop_stock)")}
+    if shop_cols:
+        # Cargo and exchange rate recorded when goods are moved from the warehouse into the shop.
+        if "cargo_krw" not in shop_cols:
+            connection.execute("ALTER TABLE shop_stock ADD COLUMN cargo_krw INTEGER NOT NULL DEFAULT 0")
+        if "cargo_usd_cents" not in shop_cols:
+            connection.execute("ALTER TABLE shop_stock ADD COLUMN cargo_usd_cents INTEGER NOT NULL DEFAULT 0")
+        if "fx_rate" not in shop_cols:
+            connection.execute("ALTER TABLE shop_stock ADD COLUMN fx_rate TEXT NOT NULL DEFAULT ''")
+        if "weight_g" not in shop_cols:
+            connection.execute("ALTER TABLE shop_stock ADD COLUMN weight_g INTEGER NOT NULL DEFAULT 0")
 
 
 def now():
