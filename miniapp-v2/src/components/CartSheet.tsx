@@ -6,7 +6,7 @@ import { lockBodyScroll } from "../bodyLock";
 import { messageOf, usd, won } from "../format";
 import { paramsOf, type StockItem } from "../goods/api-types";
 import { balanceText, balanceTone, clearSaleDraft, saveSaleDraft, type SaleDraft } from "../sales/saleDraft";
-import { DeviceIconBadge } from "./Glyph";
+import { DeviceIconBadge, Glyph } from "./Glyph";
 import { ReceiptSheet } from "./ReceiptSheet";
 import { SearchBar } from "./SearchBar";
 import { showToast } from "./SheetForm";
@@ -71,6 +71,18 @@ function fmtUsdInput(n: number): string {
   return Number.isInteger(r) ? String(r) : r.toFixed(2);
 }
 
+/** The shop is listed among customers, but goods moved to it stay in the separate shop account. */
+export const SHOP_CUSTOMER = "Do‘kon";
+
+export function isShopCustomer(name: string): boolean {
+  const n = name
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[‘’ʻʼ\`']/g, "")
+    .replace(/\s+/g, "");
+  return n === "dokon" || n === "дукон" || n === "магазин";
+}
+
 function defaultWeightFor(deviceType?: string): string {
   if (deviceType === "laptop") return "2.5";
   if (deviceType === "hair_dryer") return "1.5";
@@ -104,9 +116,7 @@ export function CartSheet({
   const [loading, setLoading] = useState(false);
 
   const [selectedCustomer, setSelectedCustomer] = useState("");
-  const [addingCustomer, setAddingCustomer] = useState(false);
-  const [newCustomerName, setNewCustomerName] = useState("");
-  const [addingBusy, setAddingBusy] = useState(false);
+  const [customerQuery, setCustomerQuery] = useState("");
 
   const [itemQuery, setItemQuery] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -139,8 +149,7 @@ export function CartSheet({
     setStep("items");
     setError(null);
     setLossConfirm(false);
-    setAddingCustomer(false);
-    setNewCustomerName("");
+    setCustomerQuery("");
     setRequestId(newRequestId());
     setItemQuery("");
     setPaidCurrency("USD");
@@ -196,10 +205,10 @@ export function CartSheet({
             balance: Number(item.balance ?? 0),
           }))
           .filter((c) => c.name);
-        setCustomers(parsedCustomers);
-        if (!initialDraft && !presetCustomer && parsedCustomers.length > 0) {
-          setSelectedCustomer((prev) => prev || parsedCustomers[0].name);
+        if (!parsedCustomers.some((c) => isShopCustomer(c.name))) {
+          parsedCustomers.unshift({ id: -1, name: SHOP_CUSTOMER, balance: 0 });
         }
+        setCustomers(parsedCustomers);
         if ((!stock || stock.length === 0) && Array.isArray(sRec.stock)) {
           setLoadedStock(sRec.stock as StockItem[]);
         }
@@ -290,7 +299,23 @@ export function CartSheet({
     [customers, selectedCustomer],
   );
 
-  const oldBalanceCents = activeCustomer?.balance ?? 0;
+  const shopSelected = isShopCustomer(selectedCustomer);
+  const oldBalanceCents = shopSelected ? 0 : (activeCustomer?.balance ?? 0);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerQuery.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter((c) => c.name.toLowerCase().includes(q));
+  }, [customers, customerQuery]);
+
+  const typedCustomer = customerQuery.trim();
+  const typedIsExisting = customers.some((c) => c.name.toLowerCase() === typedCustomer.toLowerCase());
+
+  const chooseCustomer = (name: string) => {
+    setSelectedCustomer(name);
+    setCustomerQuery("");
+    setError(null);
+  };
 
   const preparePricingDefaults = () => {
     const fx = numVal(fxRate) > 0 ? numVal(fxRate) : 1450;
@@ -359,12 +384,12 @@ export function CartSheet({
     const totalCostUsd = round2(lines.reduce((s, l) => s + l.lineCostUsd, 0));
     const totalCents = Math.round(totalUsd * 100);
     const totalCostCents = Math.round(totalCostUsd * 100);
-    const hasLoss = showCost && lines.some((l) => l.priceUsd > 0 && l.priceUsd < l.unitCostUsd);
+    const hasLoss = !shopSelected && showCost && lines.some((l) => l.priceUsd > 0 && l.priceUsd < l.unitCostUsd);
     const valid =
       fx > 0 &&
       cgRaw >= 0 &&
       lines.length > 0 &&
-      lines.every((l) => l.weightKg >= 0 && l.priceUsd > 0);
+      lines.every((l) => l.weightKg >= 0 && (shopSelected || l.priceUsd > 0));
 
     return {
       fx,
@@ -379,7 +404,15 @@ export function CartSheet({
       hasLoss,
       valid,
     };
-  }, [selectedGroups, fxRate, cargoMode, cargoValue, weights, unitPrices, totalQty, showCost]);
+  }, [selectedGroups, fxRate, cargoMode, cargoValue, weights, unitPrices, totalQty, showCost, shopSelected]);
+
+  const shopBaseKrw = useMemo(
+    () => selectedGroups.reduce((sum, { group, qty }) => sum + group.avgCostKrw * qty, 0),
+    [selectedGroups],
+  );
+  const shopBaseUsd = pricing.fx > 0 ? shopBaseKrw / pricing.fx : 0;
+  const shopTotalUsd = shopBaseUsd + pricing.totalCargoUsd;
+  const shopTotalKrw = Math.round(shopBaseKrw + pricing.totalCargoUsd * pricing.fx);
 
   const setQty = (key: string, max: number, next: number) => {
     const clamped = Math.min(max, Math.max(0, Math.trunc(next) || 0));
@@ -438,28 +471,6 @@ export function CartSheet({
     });
     showToast("✓ Qoralama saqlandi");
     onClose();
-  };
-
-  const handleCreateCustomer = async () => {
-    const name = newCustomerName.trim();
-    if (!name) {
-      setError("Mijoz ismini kiriting.");
-      return;
-    }
-    setAddingBusy(true);
-    setError(null);
-    try {
-      await runAction("customer_add", [name], newRequestId());
-      setCustomers((prev) => [...prev, { id: 0, name, balance: 0 }].sort((a, b) => a.name.localeCompare(b.name, "uz")));
-      setSelectedCustomer(name);
-      setNewCustomerName("");
-      setAddingCustomer(false);
-      showToast("✓ Mijoz qo‘shildi");
-    } catch (err: unknown) {
-      setError(messageOf(err));
-    } finally {
-      setAddingBusy(false);
-    }
   };
 
   const goStep2 = () => {
@@ -541,6 +552,35 @@ export function CartSheet({
     }
   };
 
+  const commitShopTransfer = async () => {
+    const payload = {
+      mode: "priced",
+      fx_rate: fxRate.trim().replace(",", "."),
+      cargo_mode: cargoMode,
+      cargo_value: (cargoValue.trim() || "0").replace(",", "."),
+      items: selectedGroups.map(({ group, qty }) => ({
+        lots: group.lots.map((lot) => lot.id),
+        qty,
+        weight_kg: String(numVal(weights[group.key] ?? "0")),
+      })),
+    };
+    setBusy(true);
+    try {
+      await runAction(
+        "ombor_cart_sell",
+        [SHOP_CUSTOMER, saleDate || todayIso(), JSON.stringify(payload), fxRate.trim().replace(",", "."), "nasiya", "0", "USD", "", "", "USD"],
+        requestId,
+      );
+      clearSaleDraft();
+      showToast("✓ Do‘konga berildi");
+      onSuccess();
+    } catch (err: unknown) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const commitSale = async () => {
     setError(null);
     if (!selectedCustomer.trim()) {
@@ -549,6 +589,10 @@ export function CartSheet({
     }
     if (!pricing.valid) {
       setError("Mahsulot narxlarini tekshiring.");
+      return;
+    }
+    if (shopSelected) {
+      await commitShopTransfer();
       return;
     }
     if (paidRawNum < 0 || !Number.isFinite(paidRawNum)) {
@@ -677,7 +721,9 @@ export function CartSheet({
         ? "2. Narx belgilash"
         : step === "quote"
           ? "Narx taklifi"
-          : "3. To‘lov";
+          : shopSelected
+            ? "3. Do‘konga berish"
+            : "3. To‘lov";
 
   return createPortal(
     <div className="sheet-root">
@@ -717,59 +763,58 @@ export function CartSheet({
         {step === "items" ? (
           <>
             <div className="sale-wizard-card">
-              <div className="sale-wizard-row">
-                <label className="sale-wizard-field" style={{ flex: 1 }}>
-                  Mijoz
-                  <select
-                    value={selectedCustomer}
-                    onChange={(e) => setSelectedCustomer(e.target.value)}
-                    disabled={loading}
-                  >
-                    <option value="">Mijozni tanlang…</option>
-                    {customers.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {c.name} ({balanceText(c.balance)})
-                      </option>
+              <span className="field-label">Mijoz</span>
+              {selectedCustomer ? (
+                <>
+                  <div className="sales-line">
+                    <strong>{selectedCustomer}</strong>
+                    <button
+                      type="button"
+                      className="cart-icon-btn"
+                      aria-label="Mijozni o‘zgartirish"
+                      onClick={() => {
+                        setSelectedCustomer("");
+                        setCustomerQuery("");
+                      }}
+                    >
+                      <Glyph name="X" size={16} />
+                    </button>
+                  </div>
+                  {activeCustomer ? (
+                    <div className="sale-wizard-row">
+                      <span className="row-sub">Joriy hisob</span>
+                      <span className={"sales-pill sales-pill--" + balanceTone(activeCustomer.balance)}>
+                        {balanceText(activeCustomer.balance)}
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <SearchBar value={customerQuery} onChange={setCustomerQuery} placeholder="Mijoz ismi…" />
+                  {typedCustomer && !typedIsExisting ? (
+                    <button type="button" className="row-card cart-cust-row is-new" onClick={() => chooseCustomer(typedCustomer)}>
+                      <div className="row-body">
+                        <span className="row-title">+ Yangi mijoz: {typedCustomer}</span>
+                        <span className="row-sub">Shu nom bilan sotuv ochish</span>
+                      </div>
+                      <Glyph name="ChevronRight" size={18} />
+                    </button>
+                  ) : null}
+                  {loading ? <p className="row-sub">Mijozlar yuklanmoqda…</p> : null}
+                  <div className="cart-list">
+                    {filteredCustomers.map((c) => (
+                      <button key={c.id} type="button" className="row-card cart-cust-row" onClick={() => chooseCustomer(c.name)}>
+                        <div className="row-body">
+                          <span className="row-title">{c.name}</span>
+                          <span className="row-sub">{isShopCustomer(c.name) ? "Alohida hisob" : balanceText(c.balance)}</span>
+                        </div>
+                        <Glyph name="ChevronRight" size={18} />
+                      </button>
                     ))}
-                  </select>
-                </label>
-                <Button
-                  variant="tinted"
-                  size="s"
-                  style={{ alignSelf: "flex-end", minHeight: 42 }}
-                  onClick={() => setAddingCustomer((v) => !v)}
-                >
-                  + Mijoz
-                </Button>
-              </div>
-              {activeCustomer ? (
-                <div className="sale-wizard-row">
-                  <span className="row-sub">Joriy hisob</span>
-                  <span className={"sales-pill sales-pill--" + balanceTone(activeCustomer.balance)}>
-                    {balanceText(activeCustomer.balance)}
-                  </span>
-                </div>
-              ) : null}
-              {addingCustomer ? (
-                <div className="sale-wizard-row">
-                  <input
-                    type="text"
-                    placeholder="Yangi mijoz ismi"
-                    value={newCustomerName}
-                    onChange={(e) => setNewCustomerName(e.target.value)}
-                    style={{
-                      flex: 1,
-                      minHeight: 40,
-                      padding: "8px 11px",
-                      border: "1px solid var(--line-strong)",
-                      borderRadius: 10,
-                    }}
-                  />
-                  <Button size="s" disabled={addingBusy} onClick={() => void handleCreateCustomer()}>
-                    Saqlash
-                  </Button>
-                </div>
-              ) : null}
+                  </div>
+                </>
+              )}
             </div>
 
             <SearchBar value={itemQuery} onChange={setItemQuery} placeholder="Modelni qidirish…" />
@@ -926,6 +971,7 @@ export function CartSheet({
                       onChange={(e) => setWeights((prev) => ({ ...prev, [line.group.key]: e.target.value }))}
                     />
                   </label>
+                  {shopSelected ? null : (
                   <label className="sale-wizard-field">
                     Sotuv $ / dona
                     <input
@@ -940,8 +986,17 @@ export function CartSheet({
                       }}
                     />
                   </label>
+                  )}
                 </div>
-                {showCost && pricing.fx > 0 ? (
+                {shopSelected && pricing.fx > 0 ? (
+                  <div className="sale-wizard-row">
+                    <span className="row-sub">
+                      Asosiy narx {usd(Math.round((line.group.avgCostKrw / pricing.fx) * 100))} / dona
+                    </span>
+                    <span className="row-sub">Tannarx + kargo {usd(Math.round(line.unitCostUsd * 100))} / dona</span>
+                  </div>
+                ) : null}
+                {!shopSelected && showCost && pricing.fx > 0 ? (
                   <div className="sale-wizard-row">
                     <span className="row-sub">Tannarx {usd(Math.round(line.unitCostUsd * 100))}</span>
                     <span
@@ -957,7 +1012,27 @@ export function CartSheet({
 
             <div className="sale-wizard-card">
               <strong>Umumiy hisob</strong>
-              {showCost ? (
+              {shopSelected ? (
+                <>
+                  <span className="row-sub">Do‘konga ustama qo‘shilmaydi: faqat asosiy narx va kargo.</span>
+                  <div className="sales-kv-row">
+                    <span>Asosiy narx</span>
+                    <strong>{usd(Math.round(shopBaseUsd * 100))}</strong>
+                  </div>
+                  <div className="sales-kv-row">
+                    <span>Kargo</span>
+                    <strong>{usd(Math.round(pricing.totalCargoUsd * 100))}</strong>
+                  </div>
+                  <div className="sales-kv-row">
+                    <span>Kurs</span>
+                    <strong>1 $ = {fxRate} ₩</strong>
+                  </div>
+                  <div className="sales-kv-row">
+                    <span>Won hisobida</span>
+                    <strong>{won(shopTotalKrw)}</strong>
+                  </div>
+                </>
+              ) : showCost ? (
                 <>
                   <span className="row-sub">Barcha modellarga ustama</span>
                   <div className="sale-chip-row">
@@ -987,7 +1062,7 @@ export function CartSheet({
               ) : null}
               <div className="sales-kv-row is-total">
                 <span>Jami</span>
-                <strong>{usd(pricing.totalCents)}</strong>
+                <strong>{usd(shopSelected ? Math.round(shopTotalUsd * 100) : pricing.totalCents)}</strong>
               </div>
 
               {lossConfirm ? (
@@ -1001,12 +1076,14 @@ export function CartSheet({
               ) : (
                 <div className="sale-wizard-actions">
                   <Button onClick={() => goStep3(false)} disabled={!pricing.valid}>
-                    To‘lovga o‘tish →
+                    {shopSelected ? "Do‘konga berish →" : "To‘lovga o‘tish →"}
                   </Button>
                   <div className="sale-wizard-actions-row">
+                    {shopSelected ? null : (
                     <Button variant="tinted" onClick={() => setStep("quote")} disabled={!pricing.valid}>
                       Narx taklifi
                     </Button>
+                    )}
                     <Button variant="tinted" onClick={handleSaveDraft}>
                       Qoralama saqlash
                     </Button>
@@ -1066,7 +1143,33 @@ export function CartSheet({
           </div>
         ) : null}
 
-        {step === "checkout" ? (
+        {step === "checkout" && shopSelected ? (
+          <div className="sale-wizard-card">
+            <strong>{SHOP_CUSTOMER}</strong>
+            <span className="row-sub">Do‘kon hisobi mijozlar sotuvidan alohida yuritiladi.</span>
+            <div className="sales-kv-row">
+              <span>Asosiy narx</span>
+              <strong>{usd(Math.round(shopBaseUsd * 100))}</strong>
+            </div>
+            <div className="sales-kv-row">
+              <span>Kargo</span>
+              <strong>{usd(Math.round(pricing.totalCargoUsd * 100))}</strong>
+            </div>
+            <div className="sales-kv-row">
+              <span>Kurs</span>
+              <strong>1 $ = {fxRate} ₩</strong>
+            </div>
+            <div className="sales-kv-row is-total">
+              <span>Jami</span>
+              <strong>{usd(Math.round(shopTotalUsd * 100))} · {won(shopTotalKrw)}</strong>
+            </div>
+            <Button disabled={busy} onClick={() => void commitSale()}>
+              {busy ? "Saqlanmoqda…" : "Do‘konga berishni tasdiqlash"}
+            </Button>
+          </div>
+        ) : null}
+
+        {step === "checkout" && !shopSelected ? (
           <>
             <div className="sale-wizard-card">
               <strong>{selectedCustomer}</strong>

@@ -140,6 +140,12 @@ export function ShopView({ data, role, rights }: { data: unknown; role: string; 
             <strong>{str(item.model)}</strong>
             <span className="row-sub">{formatDate(item.dt)} · {num(item.available)} / {num(item.qty)} dona</span>
             {admin && item.cost != null ? <span className="row-sub">Tannarx jami {won(num(item.cost))}</span> : null}
+            {admin && num(item.cargo_krw) > 0 ? (
+              <span className="row-sub">
+                Kargo {won(num(item.cargo_krw))} · Jami {won(num(item.cost) + num(item.cargo_krw))}
+                {str(item.fx_rate) ? " · Kurs " + str(item.fx_rate) : ""}
+              </span>
+            ) : null}
             {specs(item) ? <span className="row-sub">{specs(item)}</span> : null}
             {canSell ? (
               <div className="goods-actions">

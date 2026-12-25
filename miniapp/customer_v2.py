@@ -505,6 +505,101 @@ def debt_pay(c, args):
     return g
 
 
+SHOP_CUSTOMER = "Do‘kon"
+
+
+def is_shop_customer(name):
+    """The shop is offered among sale customers, but its goods go to the separate shop stock."""
+    text = unicodedata.normalize("NFKC", str(name or "")).casefold()
+    for mark in ("‘", "’", "ʻ", "ʼ", "`", "'"):
+        text = text.replace(mark, "")
+    return text.replace(" ", "") in {"dokon", "дукон", "магазин"}
+
+
+def shop_cart_transfer(c, dt, payload):
+    """Move cart goods into the shop at base cost plus cargo, with the exchange rate used.
+
+    No markup and no customer sale: rows go to shop_stock only, so shop sales, expenses and
+    profit stay in the separate shop account. Returns None (no customer receipt batch).
+    """
+    if not isinstance(payload, dict) or payload.get("mode") != "priced":
+        raise ValueError("Savatcha ma’lumoti noto‘g‘ri.")
+    r = rate(payload.get("fx_rate"))
+    cargo_mode = str(payload.get("cargo_mode") or "kg").strip().lower()
+    if cargo_mode not in ("kg", "total"):
+        raise ValueError("Kargo turi noto‘g‘ri.")
+    cargo_raw = str(payload.get("cargo_value") or "0").strip().replace(",", ".")
+    try:
+        cargo_dec = Decimal(cargo_raw) if cargo_raw else Decimal("0")
+    except InvalidOperation:
+        raise ValueError("Kargo narxi noto‘g‘ri.") from None
+    if not cargo_dec.is_finite() or cargo_dec < 0 or cargo_dec > Decimal("10000000"):
+        raise ValueError("Kargo narxi noto‘g‘ri.")
+    items = payload.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 50:
+        raise ValueError("1–50 ta mahsulot tanlang.")
+
+    import release
+
+    init(c)
+    release.init(c)
+    stock = {row["id"]: row for row in core.inventory(c)}
+    used = set()
+    rows_out = []
+    total_weight_g = 0
+    for entry in items:
+        if not isinstance(entry, dict):
+            raise ValueError("Mahsulot maydonlari noto‘g‘ri.")
+        qty = core.num(entry.get("qty"))
+        lots = entry.get("lots")
+        if not isinstance(lots, list) or not lots:
+            raise ValueError("Ombor qoldig‘i yoki mahsulot tanlovini tekshiring.")
+        lot_ids = [core.num(x) for x in lots]
+        for lot_id in lot_ids:
+            lot = stock.get(lot_id)
+            if lot_id in used or not lot or lot["available"] <= 0 or lot["dt"][:10] > dt:
+                raise ValueError("Ombor qoldig‘i yoki mahsulot tanlovini tekshiring.")
+            used.add(lot_id)
+        if qty > sum(stock[lot_id]["available"] for lot_id in lot_ids):
+            raise ValueError("Ombor qoldig‘i yoki mahsulot tanlovini tekshiring.")
+        weight_raw = str(entry.get("weight_kg") or "0").strip().replace(",", ".")
+        unit_weight_g = export_sales.dec_scaled(weight_raw, 1000, 10**7, "Vazn", True) if weight_raw else 0
+        total_weight_g += unit_weight_g * qty
+
+        left = qty
+        for lot in (l for l in stock.values() if l["id"] in set(lot_ids)):
+            if left <= 0:
+                break
+            take = min(left, lot["available"])
+            consumed = lot["picked"] - lot["available"]
+            base = lot["cost"] // lot["qty"]
+            rem = lot["cost"] % lot["qty"]
+            cost_krw = base * take + max(0, min(consumed + take, rem) - min(consumed, rem))
+            rows_out.append(dict(lot=lot, qty=take, cost_krw=cost_krw, weight_g=unit_weight_g * take))
+            left -= take
+
+    if len(rows_out) > 200:
+        raise ValueError("Juda ko‘p mahsulot.")
+
+    if cargo_mode == "kg":
+        total_cargo_usd = cargo_dec * Decimal(total_weight_g) / Decimal(1000)
+    else:
+        total_cargo_usd = cargo_dec
+    total_cargo_usd_cents = int((total_cargo_usd * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    total_cargo_krw = int((total_cargo_usd * r).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    cargo_weights = [x["weight_g"] for x in rows_out] if total_weight_g > 0 else [x["qty"] for x in rows_out]
+    line_cargos_krw = _split(total_cargo_krw, cargo_weights) if total_cargo_krw > 0 else [0] * len(rows_out)
+    line_cargos_usd = _split(total_cargo_usd_cents, cargo_weights) if total_cargo_usd_cents > 0 else [0] * len(rows_out)
+
+    for x, cg_krw, cg_usd in zip(rows_out, line_cargos_krw, line_cargos_usd):
+        core.insert(
+            c,
+            "INSERT INTO shop_stock(lot,qty,cost,dt,cargo_krw,cargo_usd_cents,fx_rate,weight_g) VALUES(?,?,?,?,?,?,?,?)",
+            (x["lot"]["id"], x["qty"], x["cost_krw"], dt, cg_krw, cg_usd, str(r), x["weight_g"]),
+        )
+    return None
+
+
 def cart_sell(c, args):
     """Create a multi-item Ombor cart sale in USD with FX rate and optional full/partial nasiya payment."""
     if len(args) == 8:
@@ -523,6 +618,12 @@ def cart_sell(c, args):
     ) = args
     name = core.val(name, "Mijoz")
     dt = export_sales.valid_date(dt or core.today())
+    if is_shop_customer(name):
+        try:
+            shop_probe = json.loads(items_json)
+        except json.JSONDecodeError:
+            raise ValueError("Savatcha ma’lumoti noto‘g‘ri.") from None
+        return shop_cart_transfer(c, dt, shop_probe)
     try:
         probe = json.loads(items_json)
     except json.JSONDecodeError:
