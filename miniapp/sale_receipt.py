@@ -40,6 +40,15 @@ def money(cents):
     return ("-" if cents < 0 else "") + f"${abs(cents) // 100:,}.{abs(cents) % 100:02d}"
 
 
+def balance_text(cents):
+    cents = int(cents or 0)
+    if cents < 0:
+        return "Avans " + money(-cents)
+    if cents > 0:
+        return "Qarz " + money(cents)
+    return "$0.00"
+
+
 def date_text(dt):
     s = str(dt or "")
     if len(s) >= 10 and s[4] == "-" and s[7] == "-":
@@ -147,6 +156,30 @@ def receipt_data(c, batch=None, sale=None):
     total = sum(x["total"] for x in items)
     paid = sum(x["paid"] for x in items)
     dt = str(row["dt"] or "")
+    opening = None
+    before_pay = None
+    paid_received = paid
+    closing = max(0, total - paid)
+    if batch not in (None, "") and customer_v2.exists(c):
+        snap_row = c.execute(
+            "SELECT snapshot FROM customer_v2_checks WHERE kind='sale' AND source=? ORDER BY id DESC LIMIT 1",
+            (int(batch),),
+        ).fetchone()
+        if snap_row and snap_row[0]:
+            import json as _json
+
+            try:
+                snap = _json.loads(snap_row[0])
+                opening = int(snap.get("opening", 0))
+                before_pay = opening + total
+                snap_paid = sum(int(p.get("amount", 0)) for p in (snap.get("payments") or []))
+                if snap.get("paid_recorded"):
+                    paid_received = snap_paid
+                else:
+                    paid_received = snap_paid if snap_paid > 0 else min(paid, max(0, before_pay))
+                closing = opening + total - paid_received
+            except (TypeError, ValueError):
+                opening = None
     return {
         "number": f"{dt[0:4]}-{dt[5:7]}{dt[8:10]}-{int(number):02d}",
         "dt": dt,
@@ -155,6 +188,10 @@ def receipt_data(c, batch=None, sale=None):
         "total": total,
         "paid": paid,
         "debt": max(0, total - paid),
+        "opening": opening,
+        "before_pay": before_pay,
+        "paid_received": paid_received,
+        "closing": closing,
     }
 
 
@@ -168,9 +205,10 @@ def render(d):
     top = 30
     header_h = 190
     body_top = top + header_h
+    has_balance = d.get("opening") is not None
     y_items = body_top + 190
     box_top = y_items + row_h * len(items) + 40
-    box_h = 200
+    box_h = 296 if has_balance else 200
     foot_top = box_top + box_h + 34
     card_bottom = foot_top + 96
     H = card_bottom + 30
@@ -201,9 +239,11 @@ def render(d):
     y = body_top + 62
     txt(left, y, "MIJOZ", font(19, True), MUTED)
     txt(left, y + 30, fit(d["name"], font(38, True), 420), font(38, True))
-    if d["debt"] <= 0:
+    paid_shown = int(d.get("paid_received", d["paid"]))
+    rem_shown = int(d["closing"]) if has_balance else int(d["debt"])
+    if rem_shown <= 0:
         label, fg, bg = "To‘langan", "#15803D", "#DCFCE7"
-    elif d["paid"] > 0:
+    elif paid_shown > 0:
         label, fg, bg = "Qisman to‘langan", "#B45309", "#FEF3C7"
     else:
         label, fg, bg = "To‘lanmagan", "#B91C1C", "#FEE2E2"
@@ -233,13 +273,25 @@ def render(d):
         (left - 18, box_top, right + 18, box_top + box_h), radius=22, fill=BOX, outline=BOX_LINE, width=2
     )
     qty = sum(x["qty"] for x in items)
-    txt(left, box_top + 24, f"Jami mahsulot ({qty} dona)", font(24), "#475569")
-    txt(right, box_top + 20, money(d["total"]), font(30, True), INK, "ra")
-    dr.line((left, box_top + 76, right, box_top + 76), fill=BOX_LINE, width=2)
-    txt(left, box_top + 94, "To‘langan", font(24), "#475569")
-    txt(right, box_top + 92, money(d["paid"]), font(28, True), "#16A34A", "ra")
-    txt(left, box_top + 144, "Qoldiq qarz", font(24), "#475569")
-    txt(right, box_top + 140, money(d["debt"]), font(32, True), BLUE, "ra")
+    by = box_top + 22
+    txt(left, by + 2, f"Yangi mahsulotlar ({qty} dona)", font(24), "#475569")
+    txt(right, by, money(d["total"]), font(30, True), INK, "ra")
+    by += 54
+    dr.line((left, by, right, by), fill=BOX_LINE, width=2)
+    by += 18
+    if has_balance:
+        txt(left, by + 2, "Oldingi hisob", font(23), "#475569")
+        txt(right, by, balance_text(d["opening"]), font(25, True), INK, "ra")
+        by += 44
+        txt(left, by + 2, "To‘lovdan oldin", font(23), "#475569")
+        txt(right, by, balance_text(d["before_pay"]), font(25, True), INK, "ra")
+        by += 46
+    txt(left, by + 2, "Qabul qilindi", font(24), "#475569")
+    txt(right, by, money(paid_shown), font(28, True), "#16A34A", "ra")
+    by += 50
+    txt(left, by + 2, "Qoldiq", font(24, True), "#475569")
+    rem_color = "#15803D" if rem_shown <= 0 else BLUE
+    txt(right, by - 2, balance_text(rem_shown) if has_balance else money(d["debt"]), font(30, True), rem_color, "ra")
 
     txt(W / 2, foot_top + 10, "Xaridingiz uchun rahmat! · DODA TECH", font(22, True), "#64748B", "ma")
     txt(W / 2, foot_top + 46, "Savollar bo‘lsa biz bilan bog‘laning", font(19), "#94A3B8", "ma")
@@ -293,7 +345,10 @@ def render_xlsx(d):
     ws.append(["Chek №", d["number"]])
     ws.append(["Sana", date_text(d["dt"])])
     ws.append(["Mijoz", d["name"]])
-    status = "To‘langan" if d["debt"] <= 0 else ("Qisman to‘langan" if d["paid"] > 0 else "To‘lanmagan")
+    has_balance = d.get("opening") is not None
+    paid_shown = int(d.get("paid_received", d["paid"]))
+    rem_shown = int(d["closing"]) if has_balance else int(d["debt"])
+    status = "To‘langan" if rem_shown <= 0 else ("Qisman to‘langan" if paid_shown > 0 else "To‘lanmagan")
     ws.append(["Holat", status])
     ws.append([])
     headers = [
@@ -341,12 +396,28 @@ def render_xlsx(d):
         )
     ws.append([])
     qty = sum(x["qty"] for x in d["items"])
-    for label, value in (
-        (f"Jami mahsulot ({qty} dona)", d["total"]),
-        ("To‘langan", d["paid"]),
-        ("Qoldiq qarz", d["debt"]),
-    ):
-        ws.append(["", label, "", "", "", value / 100])
+    summary_rows = [(f"Yangi mahsulotlar ({qty} dona)", "", d["total"])]
+    if has_balance:
+        summary_rows.append(
+            ("Oldingi hisob", "Avans" if d["opening"] < 0 else ("Qarz" if d["opening"] > 0 else ""), abs(d["opening"]))
+        )
+        summary_rows.append(
+            (
+                "To‘lovdan oldin",
+                "Avans" if d["before_pay"] < 0 else ("Qarz" if d["before_pay"] > 0 else ""),
+                abs(d["before_pay"]),
+            )
+        )
+    summary_rows.append(("Qabul qilindi", "", paid_shown))
+    summary_rows.append(
+        (
+            "Qoldiq",
+            "Avans" if rem_shown < 0 else ("Qarz" if rem_shown > 0 else "Yopilgan"),
+            abs(rem_shown) if has_balance else d["debt"],
+        )
+    )
+    for label, note, value in summary_rows:
+        ws.append(["", label, note, "", "", value / 100])
         ws.cell(ws.max_row, 2).font = bold
         ws.cell(ws.max_row, 6).font = bold
     for row in ws.iter_rows(min_row=8):

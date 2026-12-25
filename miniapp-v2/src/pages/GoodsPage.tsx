@@ -270,7 +270,8 @@ function GoodsSection({ section, tabs }: { section: GoodsSection; tabs: GoodsTab
             if (sellRequested) setSearchParams({}, { replace: true });
           }}
           onSuccess={() => {
-            showToast("✓ Sotuv saqlandi");
+            setCartOpen(false);
+            if (sellRequested) setSearchParams({}, { replace: true });
             setReload((value) => value + 1);
           }}
         />

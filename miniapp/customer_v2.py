@@ -1,7 +1,10 @@
 """Customer-wide payment allocation and immutable public receipt snapshots."""
 
 import json
+import re
+import unicodedata
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from pathlib import Path
 
 import core
 import export_sales
@@ -47,6 +50,7 @@ def snapshot(c, k, kind, source, dt, opening, goods, payments):
         "opening": opening,
         "goods": goods,
         "payments": payments,
+        "paid_recorded": True,
         "closing": opening + sum(x["total"] for x in goods) - sum(x["amount"] for x in payments),
     }
     return core.insert(
@@ -100,8 +104,6 @@ def payment(c, args):
     )
     name = core.one(c, "SELECT name FROM customers WHERE id=?", (k,))[0]
     opening = core.customer_balance(c, k)
-    if a > opening:
-        raise ValueError("To‘lov joriy qarzdan oshib ketdi.")
     init(c)
     bs = [
         export_sales.batch_view(c, b)
@@ -113,20 +115,24 @@ def payment(c, args):
     ]
     if any(b["changed"] or b["balance"] < 0 for b in bs):
         raise ValueError("Qaytarilgan yoki ortiqcha to‘langan sotuv bor. Avval hisobni tekshiring.")
+    # Only the part that covers the current debt is allocated to sales; anything above it becomes an advance.
+    debt = max(0, opening)
     legacy = opening - sum(b["balance"] for b in bs)
-    if legacy < 0:
+    # A negative legacy figure is an earlier advance (a payment not tied to a batch), not an unlinked old payment.
+    advance_credit = max(0, -legacy)
+    legacy_debt = max(0, legacy)
+    if legacy_debt and debt and legacy_debt > debt + advance_credit:
         raise ValueError("Eski umumiy to‘lovlar eksportga bog‘lanmagan. Avval eski hisobni tekshiring.")
-    # The legacy balance is an aggregate, not reconstructed per-invoice. Treat it as an opening debt.
     parts = []
-    left = a
-    if legacy:
+    left = min(a, debt)
+    if legacy_debt and left:
         last = c.execute(
             "SELECT MAX(s.dt) FROM sales s WHERE customer=? AND NOT EXISTS(SELECT 1 FROM export_lines e WHERE e.sale=s.id)",
             (k,),
         ).fetchone()[0]
         if not last or last[:10] > dt:
             raise ValueError("Eski sotuv sanasini tekshiring.")
-        n = min(left, legacy)
+        n = min(left, legacy_debt)
         parts.append((None, n))
         left -= n
     for b in bs:
@@ -134,12 +140,15 @@ def payment(c, args):
             break
         if b["dt"] > dt:
             continue
-        n = min(left, b["balance"])
+        n = min(left, max(0, b["balance"]))
         if n:
             parts.append((b["id"], n))
             left -= n
     if left:
         raise ValueError("To‘lov sanasida yetarli qarz yo‘q.")
+    advance = a - min(a, debt)
+    if advance:
+        parts.append(("advance", advance))
     # One logical receipt, split existing customer_payments only for allocation compatibility.
     g = core.insert(
         c,
@@ -149,7 +158,7 @@ def payment(c, args):
     for (b, n), kw in zip(parts, export_sales.allocate(w, [n for b, n in parts])):
         p = core.customer_pay(c, name, str(Decimal(n) / 100), dt)
         c.execute("INSERT INTO customer_v2_parts VALUES(?,?,?)", (p, g, kw))
-        if b is not None:
+        if b is not None and b != "advance":
             c.execute("INSERT INTO export_receipts VALUES(?,?,?,?)", (p, b, kw, ex))
     if core.customer_balance(c, k) != opening - a:
         raise ValueError("Hisob mos kelmadi.")
@@ -474,8 +483,6 @@ def debt_pay(c, args):
     r = rate(fx_rate)
     dt = export_sales.valid_date(dt or core.today())
     opening = core.customer_balance(c, k)
-    if opening <= 0:
-        raise ValueError("Mijozda ochiq qarz yo‘q.")
     if curr == "KRW":
         w = export_sales.won(amount)
         usd_cents = int((Decimal(w) / r * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
@@ -520,6 +527,8 @@ def cart_sell(c, args):
         probe = json.loads(items_json)
     except json.JSONDecodeError:
         probe = None
+    if isinstance(probe, dict) and probe.get("mode") == "priced":
+        return priced_cart_sell(c, name, dt, probe, payment_mode, paid_amount, paid_currency, paid_fx_rate)
     if isinstance(probe, dict) and probe.get("mode") == "agreed":
         return agreed_cart_sell(c, name, dt, probe, payment_mode, paid_amount, paid_currency, paid_fx_rate)
     r = rate(fx_rate)
@@ -586,33 +595,13 @@ def cart_sell(c, args):
             (sid, batch, lot["id"], qty, cost_krw, 0, 0, unit_price_cents),
         )
 
-    v = export_sales.get_batch(c, batch)
-    snapshot(c, k, "sale", batch, dt, opening, [{**public_line(x), "dt": dt} for x in v["lines"]], [])
-
     batch_total = sum(qty * unit_price_cents for _, qty, unit_price_cents, _ in prepared)
-    p_curr = str(paid_currency or "USD").strip().upper()
-    if p_curr not in ("USD", "KRW"):
-        raise ValueError("Valyuta USD yoki KRW bo‘lishi kerak.")
-    p_rate_str = str(paid_fx_rate).strip() if str(paid_fx_rate or "").strip() else str(r)
-
-    if mode == "full":
-        pr = rate(p_rate_str)
-        if p_curr == "KRW":
-            full_krw = int((Decimal(batch_total) * pr / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
-            debt_pay(c, [str(k), str(full_krw), "KRW", str(pr), dt, "Savatcha to‘liq to‘lov"])
-        else:
-            debt_pay(c, [str(k), str(Decimal(batch_total) / 100), "USD", str(pr), dt, "Savatcha to‘liq to‘lov"])
-    else:
-        raw_paid = str(paid_amount or "").strip()
-        if raw_paid:
-            try:
-                parsed_paid = Decimal(raw_paid)
-            except InvalidOperation:
-                raise ValueError("Olingan summa noto‘g‘ri.") from None
-            if parsed_paid < 0:
-                raise ValueError("Olingan summa manfiy bo‘lmasin.")
-            if parsed_paid > 0:
-                debt_pay(c, [str(k), raw_paid, p_curr, p_rate_str, dt, "Savatcha qisman to‘lov"])
+    paid_now = _apply_sale_payment(
+        c, k, dt, opening, batch_total, mode, paid_amount, paid_currency, paid_fx_rate, str(r)
+    )
+    v = export_sales.get_batch(c, batch)
+    payments_snap = [{"dt": dt, "amount": paid_now}] if paid_now > 0 else []
+    snapshot(c, k, "sale", batch, dt, opening, [{**public_line(x), "dt": dt} for x in v["lines"]], payments_snap)
     return batch
 
 
@@ -747,32 +736,233 @@ def agreed_cart_sell(c, name, dt, payload, payment_mode, paid_amount, paid_curre
         if "cost_krw" in sale_cols:
             c.execute("UPDATE sales SET cost_krw=? WHERE id=?", (x["cost_krw"], sid))
 
+    paid_now = _apply_sale_payment(
+        c, k, dt, opening, total_cents, mode, paid_amount, paid_currency, paid_fx_rate, str(first_rate)
+    )
     v = export_sales.get_batch(c, batch)
-    snapshot(c, k, "sale", batch, dt, opening, [{**public_line(x), "dt": dt} for x in v["lines"]], [])
+    payments_snap = [{"dt": dt, "amount": paid_now}] if paid_now > 0 else []
+    snapshot(c, k, "sale", batch, dt, opening, [{**public_line(x), "dt": dt} for x in v["lines"]], payments_snap)
+    return batch
 
+
+def _apply_sale_payment(c, k, dt, opening, total_cents, mode, paid_amount, paid_currency, paid_fx_rate, default_fx):
+    """Apply upfront payment for a new sale. Returns paid USD cents (0 if covered by advance or on credit)."""
     p_curr = str(paid_currency or "USD").strip().upper()
     if p_curr not in ("USD", "KRW"):
         raise ValueError("Valyuta USD yoki KRW bo‘lishi kerak.")
-    p_rate_str = str(paid_fx_rate).strip() if str(paid_fx_rate or "").strip() else str(first_rate)
-    if mode == "full":
+    p_rate_str = str(paid_fx_rate).strip() if str(paid_fx_rate or "").strip() else str(default_fx)
+    if mode in ("full", "all"):
+        # "all" pays this sale plus any previous debt; "full" pays only this cargo (net of any existing advance).
+        due_cents = max(0, opening + total_cents) if mode == "all" else max(0, total_cents + min(0, opening))
+        if due_cents <= 0:
+            return 0
         pr = rate(p_rate_str)
         if p_curr == "KRW":
-            full_krw = int((Decimal(total_cents) * pr / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
-            debt_pay(c, [str(k), str(full_krw), "KRW", str(pr), dt, "Savatcha to‘liq to‘lov"])
+            pay_krw = int((Decimal(due_cents) * pr / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+            g = debt_pay(c, [str(k), str(pay_krw), "KRW", str(pr), dt, "Savatcha to‘liq to‘lov"])
         else:
-            debt_pay(c, [str(k), str(Decimal(total_cents) / 100), "USD", str(pr), dt, "Savatcha to‘liq to‘lov"])
+            g = debt_pay(c, [str(k), str(Decimal(due_cents) / 100), "USD", str(pr), dt, "Savatcha to‘liq to‘lov"])
+        row = c.execute("SELECT amount FROM customer_v2_payments WHERE id=?", (g,)).fetchone()
+        return int(row[0]) if row else due_cents
+    raw_paid = str(paid_amount or "").strip()
+    if not raw_paid:
+        return 0
+    try:
+        parsed_paid = Decimal(raw_paid)
+    except InvalidOperation:
+        raise ValueError("Olingan summa noto‘g‘ri.") from None
+    if parsed_paid < 0:
+        raise ValueError("Olingan summa manfiy bo‘lmasin.")
+    if parsed_paid == 0:
+        return 0
+    g = debt_pay(c, [str(k), raw_paid, p_curr, p_rate_str, dt, "Savatcha to‘lov"])
+    row = c.execute("SELECT amount FROM customer_v2_payments WHERE id=?", (g,)).fetchone()
+    return int(row[0]) if row else 0
+
+
+def priced_cart_sell(c, name, dt, payload, payment_mode, paid_amount, paid_currency, paid_fx_rate):
+    """Warehouse/Sales multi-item sale with per-model unit price (USD), weight (kg), cargo ($/kg or total $), and FIFO lots."""
+    mode = str(payment_mode or "nasiya").strip().lower()
+    if mode not in ("full", "all", "nasiya"):
+        raise ValueError("To‘lov turi noto‘g‘ri.")
+    r = rate(payload.get("fx_rate"))
+    cargo_mode = str(payload.get("cargo_mode") or "kg").strip().lower()
+    if cargo_mode not in ("kg", "total"):
+        raise ValueError("Kargo turi noto‘g‘ri.")
+    cargo_raw = str(payload.get("cargo_value") or "0").strip().replace(",", ".")
+    try:
+        cargo_dec = Decimal(cargo_raw) if cargo_raw else Decimal("0")
+    except InvalidOperation:
+        raise ValueError("Kargo narxi noto‘g‘ri.") from None
+    if not cargo_dec.is_finite() or cargo_dec < 0 or cargo_dec > Decimal("10000000"):
+        raise ValueError("Kargo narxi noto‘g‘ri.")
+
+    items = payload.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 50:
+        raise ValueError("1–50 ta mahsulot tanlang.")
+
+    init(c)
+    c.execute(DETAILS_SCHEMA)
+    stock = {row["id"]: row for row in core.inventory(c)}
+    used = set()
+    rows_out = []
+    total_weight_g = 0
+
+    for entry in items:
+        if not isinstance(entry, dict):
+            raise ValueError("Mahsulot maydonlari noto‘g‘ri.")
+        qty = core.num(entry.get("qty"))
+        unit_price_cents = export_sales.cents(str(entry.get("unit_price_usd", "")).strip().replace(",", "."))
+        if qty * unit_price_cents > 10**12:
+            raise ValueError("Sotuv summasi juda katta.")
+        lots = entry.get("lots")
+        if not isinstance(lots, list) or not lots:
+            raise ValueError("Ombor qoldig‘i yoki mahsulot tanlovini tekshiring.")
+        lot_ids = [core.num(x) for x in lots]
+        chosen = []
+        for lot_id in lot_ids:
+            lot = stock.get(lot_id)
+            if lot_id in used or not lot or lot["available"] <= 0 or lot["dt"][:10] > dt:
+                raise ValueError("Ombor qoldig‘i yoki mahsulot tanlovini tekshiring.")
+            used.add(lot_id)
+            chosen.append(lot)
+        if qty > sum(l["available"] for l in chosen):
+            raise ValueError("Ombor qoldig‘i yoki mahsulot tanlovini tekshiring.")
+        weight_raw = str(entry.get("weight_kg") or "0").strip().replace(",", ".")
+        unit_weight_g = export_sales.dec_scaled(weight_raw, 1000, 10**7, "Vazn", True) if weight_raw else 0
+        total_weight_g += unit_weight_g * qty
+
+        order = [l for l in stock.values() if l["id"] in set(lot_ids)]
+        left = qty
+        for lot in order:
+            if left <= 0:
+                break
+            take = min(left, lot["available"])
+            consumed = lot["picked"] - lot["available"]
+            base = lot["cost"] // lot["qty"]
+            rem = lot["cost"] % lot["qty"]
+            cost_krw = base * take + max(0, min(consumed + take, rem) - min(consumed, rem))
+            rows_out.append(
+                dict(
+                    lot=lot,
+                    qty=take,
+                    unit_price_cents=unit_price_cents,
+                    cost_krw=cost_krw,
+                    unit_weight_g=unit_weight_g,
+                    weight_g=unit_weight_g * take,
+                )
+            )
+            left -= take
+
+    if len(rows_out) > 200:
+        raise ValueError("Juda ko‘p mahsulot.")
+
+    if cargo_mode == "kg":
+        tariff_usd = cargo_dec
+        total_cargo_usd = tariff_usd * Decimal(total_weight_g) / Decimal(1000)
     else:
-        raw_paid = str(paid_amount or "").strip()
-        if raw_paid:
-            try:
-                parsed_paid = Decimal(raw_paid)
-            except InvalidOperation:
-                raise ValueError("Olingan summa noto‘g‘ri.") from None
-            if parsed_paid < 0:
-                raise ValueError("Olingan summa manfiy bo‘lmasin.")
-            if parsed_paid > 0:
-                debt_pay(c, [str(k), raw_paid, p_curr, p_rate_str, dt, "Savatcha qisman to‘lov"])
+        total_cargo_usd = cargo_dec
+        tariff_usd = (cargo_dec * Decimal(1000) / Decimal(total_weight_g)) if total_weight_g > 0 else Decimal("0")
+
+    tariff_cents = int((tariff_usd * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    total_cargo_usd_cents = int((total_cargo_usd * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    total_cargo_krw = int((total_cargo_usd * r).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+    cargo_weights = [x["weight_g"] for x in rows_out] if total_weight_g > 0 else [x["qty"] for x in rows_out]
+    line_cargos_krw = _split(total_cargo_krw, cargo_weights) if total_cargo_krw > 0 else [0] * len(rows_out)
+    line_cargos_usd_cents = (
+        _split(total_cargo_usd_cents, cargo_weights) if total_cargo_usd_cents > 0 else [0] * len(rows_out)
+    )
+
+    k = core.customer(c, name)
+    opening = core.customer_balance(c, k)
+    batch = core.insert(
+        c,
+        "INSERT INTO export_batches(customer,dt,cargo_krw,other_krw,cost_note,cargo_usd_cents,cargo_currency) VALUES(?,?,?,0,'Sotuv',?,'USD')",
+        (k, dt, total_cargo_krw, total_cargo_usd_cents),
+    )
+    c.execute("INSERT INTO customer_v2_sale_rates VALUES(?,?)", (batch, str(r)))
+    _save_last_fx_rate(c, str(r))
+
+    sale_cols = {col[1] for col in c.execute("PRAGMA table_info(sales)")}
+    total_cents = 0
+    for x, cg_krw, cg_usd_c in zip(rows_out, line_cargos_krw, line_cargos_usd_cents):
+        lot, qty, unit = x["lot"], x["qty"], x["unit_price_cents"]
+        total_cents += qty * unit
+        sid = core.sale(c, name, lot["model"], qty, str(Decimal(unit) / 100), dt, [lot["id"]])
+        unit_cost_usd = Decimal(x["cost_krw"]) / qty / r + Decimal(cg_usd_c) / qty / 100
+        offer_cents = max(0, int((unit_cost_usd * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+        c.execute(
+            "INSERT INTO export_lines VALUES(?,?,?,?,?,?,?,?)",
+            (sid, batch, lot["id"], qty, x["cost_krw"], x["weight_g"], tariff_cents, offer_cents),
+        )
+        c.execute(
+            "INSERT INTO sale_line_details(sale,weight_g,cargo_amount,cargo_currency,cargo_krw,fx_rate) VALUES(?,?,?,?,?,?)",
+            (sid, x["weight_g"], float(Decimal(cg_usd_c) / 100), "USD", cg_krw, str(r)),
+        )
+        if "fx_rate" in sale_cols:
+            c.execute("UPDATE sales SET fx_rate=? WHERE id=?", (float(r), sid))
+        if "cost_krw" in sale_cols:
+            c.execute("UPDATE sales SET cost_krw=? WHERE id=?", (x["cost_krw"], sid))
+
+    paid_now = _apply_sale_payment(
+        c, k, dt, opening, total_cents, mode, paid_amount, paid_currency, paid_fx_rate, str(r)
+    )
+    v = export_sales.get_batch(c, batch)
+    payments_snap = [{"dt": dt, "amount": paid_now}] if paid_now > 0 else []
+    snapshot(c, k, "sale", batch, dt, opening, [{**public_line(x), "dt": dt} for x in v["lines"]], payments_snap)
     return batch
+
+
+def _norm_model(text):
+    return re.sub(r"[^\w]", "", unicodedata.normalize("NFKC", str(text or "")).casefold())
+
+
+def suggested_prices(c):
+    """Return suggested USD unit sale prices for in-stock models from recent sales and Bekzod's catalogs."""
+    catalog = {}
+    bot_dir = Path(__file__).resolve().parents[1] / "bot"
+    for fname in ("legacy_prices.json", "bekzod_sheet2_prices.json"):
+        path = bot_dir / fname
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, OSError, json.JSONDecodeError):
+            continue
+        for row in rows:
+            sell = row.get("sell_usd")
+            if sell is None:
+                continue
+            try:
+                val = round(float(sell), 2)
+            except (TypeError, ValueError):
+                continue
+            if val <= 0:
+                continue
+            for key_name in (row.get("model"), row.get("raw_model")):
+                nk = _norm_model(key_name)
+                if nk:
+                    catalog[nk] = val
+
+    prices = {}
+    seen = set()
+    for lot in core.inventory(c):
+        if lot["available"] <= 0:
+            continue
+        model = str(lot["model"] or "").strip()
+        if not model or model in seen:
+            continue
+        seen.add(model)
+        recent = c.execute(
+            "SELECT usd_cents FROM sales WHERE LOWER(model)=LOWER(?) AND usd_cents>0 ORDER BY dt DESC, id DESC LIMIT 1",
+            (model,),
+        ).fetchone()
+        if recent and recent[0]:
+            prices[model] = round(int(recent[0]) / 100, 2)
+            continue
+        nk = _norm_model(model)
+        if nk in catalog:
+            prices[model] = catalog[nk]
+    return {"today": core.today(), "last_fx_rate": last_fx_rate(c), "prices": prices}
 
 
 def add_customer(c, args):
