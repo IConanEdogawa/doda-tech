@@ -25,6 +25,7 @@ import release
 import sale_receipt
 import sales_admin
 import shop_credit
+import shop_desk
 import stock_addresses
 import worker_access
 from actions import SPEC, run
@@ -483,6 +484,7 @@ def data(c, view, start=None, end=None, light=False):
             **release.shop_view(c),
             "company_debts": operations.shop_debts(c),
             "credit_customers": shop_credit.view(c),
+            "desk": shop_desk.desk_view(c),
         }
     if view == "sale_returns":
         return release.returns(c)
@@ -850,6 +852,12 @@ RELEASE = {
     "shop_credit_sell": (5, shop_credit.sell),
     "shop_credit_pay": (4, shop_credit.pay),
     "shop_exchange": (3, shop_credit.exchange),
+    "shop_expense_full": (10, shop_desk.expense),
+    "shop_owner_repay": (4, shop_desk.repay),
+    "shop_sell_full": (13, lambda c, a: shop_desk.sale_details(c, a, False)),
+    "shop_credit_sell_full": (14, lambda c, a: shop_desk.sale_details(c, a, True)),
+    "shop_credit_pay_full": (5, shop_desk.credit_pay),
+    "shop_cash_count": (4, shop_desk.cash_count),
 }
 ALLOWED.update(RELEASE)
 EXTRA = {
@@ -940,7 +948,13 @@ def action(connection, user, command, args, request_id):
         or any(
             not isinstance(value, str)
             or len(value)
-            > (24000 if command in ("export_create", "customer_v2_create", "ombor_cart_sell") and index == 2 else 500)
+            > (
+                28000
+                if command == "shop_expense_full" and index == 9
+                else 24000
+                if command in ("export_create", "customer_v2_create", "ombor_cart_sell") and index == 2
+                else 500
+            )
             for index, value in enumerate(args)
         )
     ):
@@ -1169,6 +1183,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/analytics",
             "/api/customer_check",
             "/api/customer_check_send",
+            "/api/shop_receipt",
         )
         if self.path not in allowed:
             raise PermissionError("Faqat administrator.")
@@ -1204,6 +1219,14 @@ class Handler(BaseHTTPRequestHandler):
                 sale.pop("profit", None)
             result.pop("profit", None)
             result.pop("company_debts", None)
+            desk = result.get("desk")
+            if isinstance(desk, dict):
+                desk.pop("profit_today_krw", None)
+                desk.pop("balances", None)
+                for sale in desk.get("sales") or []:
+                    sale.pop("cost", None)
+                    sale.pop("profit", None)
+                    sale.pop("cargo_krw", None)
         return result
 
     def _operations_profit_view(self, connection, user, payload):
@@ -1273,18 +1296,44 @@ class Handler(BaseHTTPRequestHandler):
                 return self._operations_action(connection, user, payload)
         raise PermissionError("Bu amalga ruxsat yo‘q.")
 
+    def _shop_receipt(self, payload, user, role):
+        import base64
+
+        with self._readonly() as connection:
+            if role == "manager":
+                if worker_access.role(connection, user["id"], ADMIN) != "manager":
+                    raise PermissionError("Ruxsat yopilgan.")
+            elif role == "operations":
+                operations.global_right(connection, user["id"], "shop_read")
+            elif role == "business" and not operations.all_business(connection, user["id"]):
+                raise PermissionError("Ruxsat o‘zgargan.")
+            elif role not in ("admin", "business"):
+                raise PermissionError("Bu bo‘limga ruxsat yo‘q.")
+            blob, number = shop_desk.receipt_pdf(connection, payload.get("sale"))
+        return {"pdf": base64.b64encode(blob).decode(), "number": number}
+
     def _route_manager(self, payload, user):
         if self.path == "/api/view" and payload.get("view") == "shop":
             with self._readonly() as connection:
                 if worker_access.role(connection, user["id"], ADMIN) != "manager":
                     raise PermissionError("Ruxsat yopilgan.")
-                return {**release.manager_view(connection), "credit_customers": shop_credit.view(connection, False)}
-        if self.path == "/api/action" and payload.get("cmd") in ("shop_sell", "shop_credit_sell"):
+                return {
+                    **release.manager_view(connection),
+                    "credit_customers": shop_credit.view(connection, False),
+                    "desk": shop_desk.desk_view(connection, admin=False),
+                }
+        if self.path == "/api/action" and payload.get("cmd") in (
+            "shop_sell",
+            "shop_credit_sell",
+            "shop_sell_full",
+            "shop_credit_sell_full",
+        ):
             args = payload.get("args")
-            if not isinstance(args, list) or len(args) != 5:
+            expected = {"shop_sell": 5, "shop_credit_sell": 5, "shop_sell_full": 13, "shop_credit_sell_full": 14}
+            if not isinstance(args, list) or len(args) != expected[payload["cmd"]]:
                 raise ValueError("Ma’lumot noto‘g‘ri.")
             args = list(args)
-            if payload["cmd"] == "shop_sell":
+            if payload["cmd"] in ("shop_sell", "shop_sell_full"):
                 args[3] = "0"
             with core.tx() as connection:
                 if worker_access.role(connection, user["id"], ADMIN) != "manager":
@@ -1402,6 +1451,7 @@ class Handler(BaseHTTPRequestHandler):
                 result["initial"] = {
                     **release.manager_view(connection),
                     "credit_customers": shop_credit.view(connection, False),
+                    "desk": shop_desk.desk_view(connection, admin=False),
                 }
         return result
 
@@ -1431,6 +1481,8 @@ class Handler(BaseHTTPRequestHandler):
                 connection.execute("PRAGMA query_only=ON")
                 operations.global_right(connection, user["id"], "sales_manage")
             role = "sales_delegate"
+        if path == "/api/shop_receipt":
+            return self._shop_receipt(payload, user, role)
         if role == "operations":
             return self._route_operations(payload, user)
         if role == "manager":
@@ -1472,13 +1524,14 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/analytics_staff",
                 "/api/operations_staff",
                 "/api/order_finance",
+                "/api/shop_receipt",
             ):
                 return self.reply(404, {"error": "Topilmadi"})
             dev_browser = self._dev_browser()
             if not dev_browser and self.headers.get("Origin") != ORIGIN:
                 raise PermissionError("Ilovani Telegramdan oching.")
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 32000:
+            if not 0 < length <= 64000:
                 raise ValueError("So‘rov hajmi noto‘g‘ri.")
             self.connection.settimeout(10)
             payload = json.loads(self.rfile.read(length))

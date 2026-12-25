@@ -374,18 +374,14 @@ class Bot:
                 s["data"] = d
                 if not s.get("model_decision"):
                     with core.tx() as c:
-                        found = model_names.proposals(c, d.get("items"))
-                    if found:
+                        found, groups, checked = model_names.review(c, d.get("items"))
+                    if found or groups:
                         s["model_proposals"] = found
-                        lines = [f"• {x['from']}  →  {x['to']}" for x in found]
-                        return self.send(
-                            u,
-                            "Model nomi bazadagi nomga o‘xshaydi, lekin aynan bir xil emas. "
-                            "Bu nomni tuzatib bazaga kiritaylikmi? Hali hech narsa saqlanmadi.\n\n"
-                            + "\n".join(lines)
-                            + "\n\n«Ha» — tuzatilgan nom bilan, «Yo‘q» — chekdagi asl nom bilan saqlanadi.",
-                            [[MODEL_YES, MODEL_NO], [RESET]],
-                        )
+                        s["model_groups"] = groups
+                        s["model_groups_checked"] = checked
+                        return self.send(u, model_names.question_text(found, groups), [[MODEL_YES, MODEL_NO], [RESET]])
+                    elif checked:
+                        s["model_groups_checked"] = checked
                 elif s.get("model_decision") == "yes":
                     model_names.apply(d.get("items") or [], s.get("model_proposals") or [])
             with core.tx() as c:
@@ -423,6 +419,10 @@ class Bot:
                 if k != "purchase":
                     for h in hs:
                         c.execute("INSERT INTO image_hashes VALUES(?,?)", (h, f"{k}:{i}"))
+                if k == "purchase" and s.get("model_groups_checked"):
+                    if s.get("model_decision") == "yes" and s.get("model_groups"):
+                        model_names.rename_stored(c, s["model_groups"])
+                    model_names.mark_groups_checked(c, s["model_groups_checked"])
                 core.audit(c, u, k + ":" + str(i), f"tg:{update}")
         except (ValueError, TypeError, sqlite3.IntegrityError) as e:
             return self.send(
@@ -576,13 +576,13 @@ class Bot:
             return self.send(u, "Tozalandi.", self.menu(u))
         if t in (MODEL_YES, MODEL_NO):
             s = self.sessions.get(u)
-            if not s or not s.get("model_proposals") or s["kind"] != "purchase":
+            if not s or not (s.get("model_proposals") or s.get("model_groups")) or s["kind"] != "purchase":
                 raise ValueError("Kutilayotgan model tuzatishi yo‘q.")
             s["model_decision"] = "yes" if t == MODEL_YES else "no"
             return self.analyze_session(u, update, rr, True)
         if t in (ANALYZE, RECHECK):
             s = self.sessions.get(u)
-            if s and s.get("model_proposals") and not s.get("model_decision"):
+            if s and (s.get("model_proposals") or s.get("model_groups")) and not s.get("model_decision"):
                 return self.send(
                     u,
                     "Avval model nomi tuzatishini tanlang: «Ha, tuzatib saqlash» yoki «Yo‘q, asl nom bilan saqlash».",

@@ -382,3 +382,106 @@
     display: none !important;
   }
 }
+
+/* ---------- Do‘kon ichki bo‘limlari ---------- */
+.shop-tabs {
+  overflow-x: auto;
+  margin-bottom: 10px;
+}
+
+.shop-tabs .segmented {
+  flex-wrap: wrap;
+}
+
+.shop-tabs .segment {
+  flex: 1 0 30%;
+  padding: 6px 10px;
+}
+
+.shop-currency {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.shop-currency .segmented {
+  min-width: 190px;
+}
+
+.shop-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.shop-kpi {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+}
+
+.shop-kpi span {
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+.shop-kpi strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.shop-kpi.is-dark {
+  background: #122c5b;
+  color: #fff;
+}
+
+.shop-kpi.is-dark span {
+  color: #94c4ff;
+}
+
+.shop-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shop-op,
+.shop-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shop-op > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shop-op-amount {
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.shop-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #e9eff4;
+  overflow: hidden;
+}
+
+.shop-track > div {
+  height: 100%;
+  background: #225dde;
+}
+
+.shop-photo {
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 12px;
+  object-fit: contain;
+}
