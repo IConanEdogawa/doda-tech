@@ -471,6 +471,17 @@ def _fx_profit_summary(c, start, end):
     }
 
 
+def _manager_shop(connection):
+    """Manager shop view: stored sale prices, but no cost."""
+    result = release.manager_view(connection)
+    shop_desk.stock_dollars(connection, result["stock"], with_cost=False)
+    return {
+        **result,
+        "credit_customers": shop_credit.view(connection, False),
+        "desk": shop_desk.desk_view(connection, admin=False),
+    }
+
+
 def data(c, view, start=None, end=None, light=False):
     def query(q, p=()):
         return [dict(x) for x in c.execute(q, p)]
@@ -480,8 +491,10 @@ def data(c, view, start=None, end=None, light=False):
     if view == "partners":
         return release.partners(c)
     if view == "shop":
+        shop = release.shop_view(c)
+        shop_desk.stock_dollars(c, shop["stock"])
         return {
-            **release.shop_view(c),
+            **shop,
             "company_debts": operations.shop_debts(c),
             "credit_customers": shop_credit.view(c),
             "desk": shop_desk.desk_view(c),
@@ -1214,6 +1227,8 @@ class Handler(BaseHTTPRequestHandler):
             # Read-only shop access: no cost, profit or cost settlements leave the server.
             for item in result.get("stock") or []:
                 item.pop("cost", None)
+                item.pop("unit_cost_usd", None)
+                item.pop("left_cost_usd", None)
             for sale in result.get("sales") or []:
                 sale.pop("cost", None)
                 sale.pop("profit", None)
@@ -1318,9 +1333,7 @@ class Handler(BaseHTTPRequestHandler):
                 if worker_access.role(connection, user["id"], ADMIN) != "manager":
                     raise PermissionError("Ruxsat yopilgan.")
                 return {
-                    **release.manager_view(connection),
-                    "credit_customers": shop_credit.view(connection, False),
-                    "desk": shop_desk.desk_view(connection, admin=False),
+                    **_manager_shop(connection),
                 }
         if self.path == "/api/action" and payload.get("cmd") in (
             "shop_sell",
@@ -1449,9 +1462,7 @@ class Handler(BaseHTTPRequestHandler):
                 if worker_access.role(connection, user["id"], ADMIN) != "manager":
                     raise PermissionError("Ruxsat yopilgan.")
                 result["initial"] = {
-                    **release.manager_view(connection),
-                    "credit_customers": shop_credit.view(connection, False),
-                    "desk": shop_desk.desk_view(connection, admin=False),
+                    **_manager_shop(connection),
                 }
         return result
 

@@ -25,10 +25,20 @@ type Field = {
   placeholder?: string;
   options?: { value: string; label: string }[];
   optional?: boolean;
+  /** Label that depends on other answers, for example the money owner for personal money. */
+  labelOf?: (values: Values) => string;
 };
 type Values = Record<string, string>;
 type Built = { cmd: string; args: unknown[] };
-type Pending = { cmd: string; title: string; fields: Field[]; hint?: ReactNode; build: (values: Values) => unknown[] | Built | string };
+type Pending = {
+  cmd: string;
+  title: string;
+  fields: Field[];
+  hint?: ReactNode;
+  /** Note shown under the fields, depending on the answers. */
+  noteOf?: (values: Values) => string;
+  build: (values: Values) => unknown[] | Built | string;
+};
 
 function specs(row: Rec): string {
   return ["cpu", "gpu", "ram", "ssd", "display"].map((key) => str(row[key])).filter(Boolean).join(" · ");
@@ -114,7 +124,7 @@ function ShopSheet({ pending, onClose, onDone }: { pending: Pending | null; onCl
       {pending?.hint ? <p className="sheet-hint">{pending.hint}</p> : null}
       {(pending?.fields ?? []).map((field) => (
         <label key={field.name} className="field">
-          <span className="field-label">{field.label}</span>
+          <span className="field-label">{field.labelOf ? field.labelOf(values) : field.label}</span>
           {field.type === "select" ? (
             <select className="input" value={values[field.name] ?? ""} onChange={(event) => set(field.name, event.target.value)}>
               {(field.options ?? []).map((option) => (
@@ -152,6 +162,7 @@ function ShopSheet({ pending, onClose, onDone }: { pending: Pending | null; onCl
           )}
         </label>
       ))}
+      {pending?.noteOf && pending.noteOf(values) ? <p className="sheet-hint">{pending.noteOf(values)}</p> : null}
       {error ? <p className="field-error" role="alert">{error}</p> : null}
     </FormSheet>
   );
@@ -205,6 +216,11 @@ function fmt(value: number | null, cur: Cur): string {
   if (cur === "USD") return "$" + value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (cur === "UZS") return Math.round(value).toLocaleString("en-US") + " so‘m";
   return won(Math.round(value));
+}
+
+/** Dollar amount already in dollars, not cents. */
+function dollars(value: number): string {
+  return "$" + value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function nativeAmount(minor: number, currency: string): string {
@@ -271,6 +287,7 @@ export function ShopView({ data, role, rights }: { data: unknown; role: string; 
   const [query, setQuery] = useState("");
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pickedDebts, setPickedDebts] = useState<string[]>([]);
   const open = (next: Pending) => setPending(next);
   const go = (next: Tab) => {
     sessionStorage.setItem("doda-shop-tab", next);
@@ -296,6 +313,10 @@ export function ShopView({ data, role, rights }: { data: unknown; role: string; 
   const stockLeft = stock.reduce((sum, item) => sum + num(item.available), 0);
   const creditDebt = credit.reduce((sum, customer) => sum + num(customer.balance), 0);
   const inStock = stock.filter((item) => num(item.available) > 0);
+  // Total USD cost of what is still in the shop. Null when any row has no recorded exchange rate.
+  const stockCostUsd = inStock.some((item) => item.left_cost_usd == null)
+    ? null
+    : Math.round(inStock.reduce((sum, item) => sum + num(item.left_cost_usd), 0) * 100) / 100;
   const ownerDebts = expenses.filter((expense) => str(expense.source) === "personal" && num(expense.owner_due_minor) > 0);
 
   /* ---------- Forms kept from our shop ---------- */
@@ -414,11 +435,17 @@ export function ShopView({ data, role, rights }: { data: unknown; role: string; 
       { name: "fx_krw", label: "1 USD · KRW", type: "number", optional: true },
       { name: "fx_uzs", label: "1 USD · UZS", type: "number", optional: true },
       { name: "source", label: "Pul manbasi", type: "select", options: SOURCE_OPTIONS },
-      { name: "person", label: "Kim xarajat qildi / pul egasi", optional: true },
+      {
+        name: "person",
+        label: "Kim xarajat qildi",
+        labelOf: (values) => (values.source === "personal" ? "Pul egasi" : "Kim xarajat qildi"),
+        optional: true,
+      },
       { name: "date", label: "Sana", type: "date", value: todayIso },
       { name: "note", label: "Izoh", optional: true },
       { name: "photo", label: "Chek rasmi · ixtiyoriy", type: "photo", optional: true },
     ],
+    noteOf: (values) => (values.source === "personal" ? "Kassa o‘zgarmaydi. Pul egasiga qaytariladigan qarz yoziladi." : ""),
     // [amount, date, note, category, person, source, currency, fx 1 USD = KRW, fx 1 USD = UZS, photo]
     build: (v) => {
       const amount = decimal(v.amount);
@@ -430,20 +457,23 @@ export function ShopView({ data, role, rights }: { data: unknown; role: string; 
     },
   });
 
-  const repay = (item: Rec) => {
-    const currency = str(item.currency) || "KRW";
-    const due = num(item.owner_due_minor);
+  const repay = (items: Rec[]) => {
+    if (!items.length) return;
+    const currency = str(items[0].currency) || "KRW";
+    const due = items.reduce((sum, item) => sum + num(item.owner_due_minor), 0);
+    const list = items.map((item) => str(item.category) + " " + nativeAmount(num(item.owner_due_minor), currency)).join(", ");
     open({
       cmd: "shop_owner_repay",
-      title: "Pulni qaytarish · " + (str(item.person) || "Pul egasi"),
-      hint: "Qaytarish avvalgi xarajatni takrorlamaydi. Qisman qaytarish mumkin.",
+      title: "Pulni qaytarish · " + (str(items[0].person) || "Pul egasi"),
+      hint: (items.length > 1 ? "Tanlangan " + items.length + " ta qarz bitta to‘lovda qaytariladi: " + list + ". " : "")
+        + "Qaytarish avvalgi xarajatni takrorlamaydi. Qisman qaytarish mumkin: kamroq summa eski qarzdan boshlab yopiladi.",
       fields: [
         { name: "amount", label: "Qaytariladigan summa · " + currency + " (qoldiq " + nativeAmount(due, currency) + ")", type: "number", value: currency === "USD" ? (due / 100).toFixed(2) : due },
         { name: "source", label: "Qayerdan qaytariladi?", type: "select", options: PLACE_OPTIONS },
         { name: "date", label: "Sana", type: "date", value: todayIso },
       ],
-      // [expense, amount in the expense currency, date, source]
-      build: (v) => [idText(item.id), v.amount, v.date, v.source || "kassa"],
+      // [expense ids separated by commas, amount in the expense currency, date, source]
+      build: (v) => [items.map((item) => idText(item.id)).join(","), v.amount, v.date, v.source || "kassa"],
     });
   };
 
@@ -547,17 +577,61 @@ export function ShopView({ data, role, rights }: { data: unknown; role: string; 
     </>
   );
 
+  type DebtGroup = { key: string; person: string; currency: string; items: Rec[] };
+  const debtGroups: DebtGroup[] = [];
+  ownerDebts.forEach((item) => {
+    const person = str(item.person).trim() || "Pul egasi";
+    const currency = str(item.currency) || "KRW";
+    const key = person.split(/\s+/).join(" ").toLocaleLowerCase() + "|" + currency;
+    const group = debtGroups.find((entry) => entry.key === key);
+    if (group) group.items.push(item);
+    else debtGroups.push({ key, person, currency, items: [item] });
+  });
+  const toggleDebt = (id: string) => setPickedDebts((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+
   const ownerDebtCard = admin ? (
     <div className="card sales-card">
       <strong>Pul egalariga qaytarish · {ownerDebts.length}</strong>
       {ownerDebts.length === 0 ? <span className="row-sub">Qaytariladigan qarz yo‘q.</span> : null}
-      {ownerDebts.map((item, index) => (
-        <div key={idText(item.id) || index} className="sales-line">
-          <span>{str(item.person) || "Pul egasi"} · {nativeAmount(num(item.owner_due_minor), str(item.currency) || "KRW")}</span>
-          <span className="row-sub">{formatDate(item.dt)} · {str(item.category)}{num(item.repaid_minor) > 0 ? " · Qisman qaytarildi" : ""}</span>
-          <Button variant="tinted" size="s" onClick={() => repay(item)}>Qaytarish</Button>
-        </div>
-      ))}
+      {debtGroups.map((group) => {
+        const picked = group.items.filter((item) => pickedDebts.includes(idText(item.id)));
+        const groupTotal = group.items.reduce((sum, item) => sum + num(item.owner_due_minor), 0);
+        const pickedTotal = picked.reduce((sum, item) => sum + num(item.owner_due_minor), 0);
+        return (
+          <div key={group.key} className="shop-debt-group">
+            <div className="shop-kv"><strong>{group.person}</strong><span>{nativeAmount(groupTotal, group.currency)}</span></div>
+            {group.items.map((item, index) => {
+              const id = idText(item.id);
+              return (
+                <div key={id || index} className="sales-line shop-debt-line">
+                  <label className="shop-debt-pick">
+                    <input type="checkbox" checked={pickedDebts.includes(id)} onChange={() => toggleDebt(id)} />
+                    <span>
+                      <span>{str(item.category)} · {nativeAmount(num(item.owner_due_minor), group.currency)}</span>
+                      <span className="row-sub">{formatDate(item.dt)}{num(item.repaid_minor) > 0 ? " · Qisman qaytarildi" : ""}</span>
+                    </span>
+                  </label>
+                  <Button variant="tinted" size="s" onClick={() => repay([item])}>Qaytarish</Button>
+                </div>
+              );
+            })}
+            {group.items.length > 1 ? (
+              <div className="goods-actions">
+                <Button
+                  size="s"
+                  disabled={picked.length === 0}
+                  onClick={() => repay([...picked].sort((a, b) => str(a.dt).localeCompare(str(b.dt))))}
+                >
+                  {picked.length ? "Tanlanganlarni qaytarish · " + nativeAmount(pickedTotal, group.currency) : "Tanlanganlarni qaytarish"}
+                </Button>
+                {picked.length < group.items.length ? (
+                  <Button variant="plain" size="s" onClick={() => setPickedDebts((current) => [...new Set([...current, ...group.items.map((item) => idText(item.id))])])}>Hammasini tanlash</Button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   ) : null;
 
@@ -649,12 +723,26 @@ export function ShopView({ data, role, rights }: { data: unknown; role: string; 
             </div>
           ) : null}
           <div className="card sales-card">
+            <strong>Mahsulotlar</strong>
+            <div className="shop-kv"><span>Jami</span><strong>{stockLeft} dona</strong></div>
+            {admin ? (
+              <div className="shop-kv">
+                <span>Tannarx</span>
+                <strong>{stockCostUsd == null ? "Kurs kiritilmagan" : dollars(stockCostUsd)}</strong>
+              </div>
+            ) : null}
+          </div>
+          <div className="card sales-card">
             <strong>Do‘kon ombori · {stockLeft} dona</strong>
             {inStock.length === 0 ? <span className="row-sub">Do‘konda mahsulot yo‘q. Mahsulot faqat ombordan beriladi.</span> : null}
             {inStock.map((item, index) => (
               <div key={idText(item.id) || index} className="sales-line">
                 <strong>{str(item.model)}</strong>
                 <span className="row-sub">{formatDate(item.dt)} · {num(item.available)} / {num(item.qty)} dona</span>
+                <span className="row-sub">
+                  {admin && item.cost != null ? (item.unit_cost_usd != null ? "Tannarx " + dollars(num(item.unit_cost_usd)) : "Tannarx: kurs kiritilmagan") + " · " : ""}
+                  {item.sale_price_usd != null ? "Sotuv " + dollars(num(item.sale_price_usd)) : "Sotuv narxi yo‘q"}
+                </span>
                 {admin && item.cost != null ? <span className="row-sub">Tannarx jami {won(num(item.cost))}</span> : null}
                 {admin && num(item.cargo_krw) > 0 ? (
                   <span className="row-sub">
