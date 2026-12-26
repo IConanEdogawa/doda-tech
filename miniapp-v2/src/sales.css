@@ -485,3 +485,36 @@
   border-radius: 12px;
   object-fit: contain;
 }
+
+.shop-debt-group {
+  display: grid;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.shop-debt-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shop-debt-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.shop-debt-pick input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: none;
+}
+
+.shop-debt-pick > span {
+  display: grid;
+  gap: 2px;
+}

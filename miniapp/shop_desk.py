@@ -6,8 +6,12 @@ export batches or the Korea export profit.
 
 import base64
 import io
+import json
+import re
+import unicodedata
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from pathlib import Path
 
 import core
 import export_sales
@@ -197,30 +201,68 @@ def expense(c, args):
     return eid
 
 
-def repay(c, args):
-    """[expense, amount in the expense currency, date, source kassa/bank]. Does not create a new expense."""
-    eid, amount, dt, source = args
-    init(c)
-    eid = core.num(eid)
-    source = _source(source, allow_personal=False)
-    dt = export_sales.valid_date(dt)
-    row = c.execute("SELECT * FROM shop_expense_details WHERE expense=?", (eid,)).fetchone()
-    if not row or row["source"] != "personal":
-        raise ValueError("Bu xarajat bo‘yicha qaytariladigan qarz yo‘q.")
-    exp = core.one(c, "SELECT * FROM shop_expenses WHERE id=?", (eid,))
-    if dt < exp["dt"]:
-        raise ValueError("Sana xarajat sanasidan oldin.")
-    minor = _minor(_dec(amount, "Summa", allow_zero=False), row["currency"])
-    paid = c.execute(
+def _repaid(c, eid):
+    return c.execute(
         "SELECT COALESCE(SUM(amount_minor),0) FROM shop_owner_repayments WHERE expense=?", (eid,)
     ).fetchone()[0]
-    if minor <= 0 or paid + minor > row["amount_minor"]:
+
+
+def repay(c, args):
+    """[expense, amount in the expense currency, date, source kassa/bank]. Does not create a new expense.
+
+    expense may list several ids separated by commas: one payment of the same money owner, in one currency.
+    The amount is spread over the selected debts from the oldest, and each debt gets its own repayment row.
+    """
+    raw_ids, amount, dt, source = args
+    init(c)
+    ids = []
+    for part in str(raw_ids or "").split(","):
+        if not part.strip():
+            continue
+        eid = core.num(part.strip())
+        if eid not in ids:
+            ids.append(eid)
+    if not ids:
+        raise ValueError("Qaytariladigan qarzni tanlang.")
+    source = _source(source, allow_personal=False)
+    dt = export_sales.valid_date(dt)
+    debts = []
+    for eid in ids:
+        row = c.execute("SELECT * FROM shop_expense_details WHERE expense=?", (eid,)).fetchone()
+        if not row or row["source"] != "personal":
+            raise ValueError("Bu xarajat bo‘yicha qaytariladigan qarz yo‘q.")
+        exp = core.one(c, "SELECT * FROM shop_expenses WHERE id=?", (eid,))
+        if dt < exp["dt"]:
+            raise ValueError("Sana xarajat sanasidan oldin.")
+        due = int(row["amount_minor"]) - _repaid(c, eid)
+        if due <= 0:
+            raise ValueError("Bu qarz allaqachon qaytarilgan.")
+        debts.append({"id": eid, "dt": exp["dt"], "row": row, "due": due})
+    owners = {" ".join(str(d["row"]["person"] or "").split()).casefold() for d in debts}
+    if len(owners) > 1:
+        raise ValueError("Bitta to‘lovda faqat bitta pul egasining qarzlari qaytariladi.")
+    currencies = {d["row"]["currency"] for d in debts}
+    if len(currencies) > 1:
+        raise ValueError("Bitta to‘lovda faqat bitta valyutadagi qarzlar qaytariladi.")
+    currency = debts[0]["row"]["currency"]
+    minor = _minor(_dec(amount, "Summa", allow_zero=False), currency)
+    if minor <= 0 or minor > sum(d["due"] for d in debts):
         raise ValueError("Qoldiqni tekshiring.")
-    return core.insert(
-        c,
-        "INSERT INTO shop_owner_repayments(expense,amount_minor,dt,source) VALUES(?,?,?,?)",
-        (eid, minor, dt, source),
-    )
+    debts.sort(key=lambda d: (d["dt"], d["id"]))
+    left = minor
+    first = None
+    for d in debts:
+        if left <= 0:
+            break
+        part = min(left, d["due"])
+        rid = core.insert(
+            c,
+            "INSERT INTO shop_owner_repayments(expense,amount_minor,dt,source) VALUES(?,?,?,?)",
+            (d["id"], part, dt, source),
+        )
+        first = rid if first is None else first
+        left -= part
+    return first
 
 
 def _serials(value):
@@ -530,3 +572,103 @@ def receipt_pdf(c, sale_id):
     out = io.BytesIO()
     img.save(out, "PDF", resolution=100)
     return out.getvalue(), sale["no"]
+
+
+def _norm_model(text):
+    return re.sub(r"[^\w]", "", unicodedata.normalize("NFKC", str(text or "")).casefold())
+
+
+def _catalog_prices():
+    catalog = {}
+    bot_dir = Path(__file__).resolve().parents[1] / "bot"
+    for fname in ("legacy_prices.json", "bekzod_sheet2_prices.json"):
+        try:
+            rows = json.loads((bot_dir / fname).read_text(encoding="utf-8"))
+        except (FileNotFoundError, OSError, json.JSONDecodeError):
+            continue
+        for row in rows if isinstance(rows, list) else []:
+            try:
+                val = round(float(row.get("sell_usd")), 2)
+            except (TypeError, ValueError):
+                continue
+            if val <= 0:
+                continue
+            for key_name in (row.get("model"), row.get("raw_model")):
+                nk = _norm_model(key_name)
+                if nk:
+                    catalog[nk] = val
+    return catalog
+
+
+def sale_prices(c):
+    """Stored USD unit sale price per normalized model: the latest recorded sale, else Bekzod's price catalog."""
+    latest = {}
+
+    def take(model, cents, dt, order):
+        key = _norm_model(model)
+        if not key or not cents or int(cents) <= 0:
+            return
+        stamp = (str(dt or ""), order)
+        if key not in latest or stamp > latest[key][0]:
+            latest[key] = (stamp, round(int(cents) / 100, 2))
+
+    for r in core.rows(c, "SELECT id,model,usd_cents,dt FROM sales WHERE usd_cents>0"):
+        take(r["model"], r["usd_cents"], r["dt"], r["id"])
+    if release.has(c, "shop_sales"):
+        for r in core.rows(
+            c,
+            "SELECT s.id,s.price,s.dt,l.model FROM shop_sales s JOIN shop_stock t ON t.id=s.stock"
+            " JOIN lots l ON l.id=t.lot WHERE s.price>0",
+        ):
+            take(r["model"], r["price"], r["dt"], r["id"])
+    catalog = _catalog_prices()
+    prices = {key: value for key, value in catalog.items()}
+    prices.update({key: item[1] for key, item in latest.items()})
+    return prices
+
+
+def _share(total, qty, start, count):
+    """Part of an integer total that belongs to units [start, start+count), same split as shop sales."""
+    base, rem = divmod(int(total), qty)
+    return base * count + max(0, min(start + count, rem) - min(start, rem))
+
+
+def stock_dollars(c, stock, with_cost=True):
+    """Add the stored sale price, and for cost viewers the USD unit cost and remaining USD cost, to shop stock rows."""
+    prices = sale_prices(c)
+    for item in stock:
+        sale = prices.get(_norm_model(item.get("model")))
+        item["sale_price_usd"] = sale
+        if not with_cost or "cost" not in item:
+            continue
+        qty = int(item.get("qty") or 0)
+        available = int(item.get("available") or 0)
+        try:
+            rate = _dec(item.get("fx_rate"), "Kurs")
+        except ValueError:
+            rate = Decimal(0)
+        item["unit_cost_usd"] = None
+        item["left_cost_usd"] = None
+        if qty <= 0 or rate <= 0:
+            continue
+        cargo_krw = int(item.get("cargo_krw") or 0)
+        cargo_usd = int(item.get("cargo_usd_cents") or 0)
+
+        def usd_of(cost_krw, cargo_krw_part, cargo_usd_part):
+            dollars = Decimal(int(cost_krw)) / rate
+            if cargo_usd > 0:
+                dollars += Decimal(cargo_usd_part) / 100
+            elif cargo_krw_part:
+                dollars += Decimal(cargo_krw_part) / rate
+            return dollars
+
+        unit = usd_of(item["cost"], cargo_krw, cargo_usd) / qty
+        item["unit_cost_usd"] = float(unit.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        sold = qty - available
+        left = usd_of(
+            _share(item["cost"], qty, sold, available),
+            _share(cargo_krw, qty, sold, available),
+            _share(cargo_usd, qty, sold, available),
+        )
+        item["left_cost_usd"] = float(left.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    return stock
